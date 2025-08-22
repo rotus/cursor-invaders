@@ -501,19 +501,18 @@
     };
 
     // Modify bullet based on type
-    if (bulletType === 'powerlaser') {
-      bullet.color = '#FF0000';
-      bullet.w = 8;
-      bullet.h = 20;
-      bullet.damage = 2; // Power laser does double damage
-      bullet.piercing = true; // Always pierces
-    } else if (bulletType === 'piercing') {
+    if (bulletType === 'piercing') {
       bullet.color = '#FF69B4';
+      bullet.w = 5;
+      bullet.h = 15;
       bullet.piercing = true;
     } else if (bulletType === 'explosive') {
       bullet.color = '#FF4500';
+      bullet.w = 6;
+      bullet.h = 8;
       bullet.explosive = true;
     }
+    // Normal bullets keep default size and green color
 
     return bullet;
   }
@@ -661,23 +660,7 @@
   }
 
   function drawBullet(b) {
-    if (b.type === 'powerlaser') {
-      // Draw power laser with intense glow effect
-      ctx.save();
-      ctx.shadowColor = b.color;
-      ctx.shadowBlur = 20;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Draw core laser
-      drawRoundedRect(b.x, b.y, b.w, b.h, 4, b.color, '#FFFFFF');
-      
-      // Draw outer glow
-      ctx.globalAlpha = 0.5;
-      drawRoundedRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 6, b.color, 'transparent');
-      
-      ctx.restore();
-    } else if (b.explosive) {
+    if (b.explosive) {
       // Draw explosive bullet with special pulsing effect and spark trail
       ctx.save();
       
@@ -721,7 +704,34 @@
       }
       
       ctx.restore();
+    } else if (b.type === 'piercing') {
+      // Draw piercing bullet as a sharp arrow-like projectile
+      ctx.save();
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+      // Draw arrow shape
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w/2, b.y); // Top point
+      ctx.lineTo(b.x + b.w, b.y + b.h * 0.3); // Right side
+      ctx.lineTo(b.x + b.w * 0.8, b.y + b.h * 0.4); // Right notch
+      ctx.lineTo(b.x + b.w * 0.8, b.y + b.h); // Right bottom
+      ctx.lineTo(b.x + b.w * 0.2, b.y + b.h); // Left bottom
+      ctx.lineTo(b.x + b.w * 0.2, b.y + b.h * 0.4); // Left notch
+      ctx.lineTo(b.x, b.y + b.h * 0.3); // Left side
+      ctx.closePath();
+      ctx.fill();
+      
+      // Bright center line
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(b.x + b.w/2 - 1, b.y, 2, b.h);
+      
+      ctx.restore();
     } else {
+      // Normal bullet - clean rounded rectangle
       drawRoundedRect(b.x, b.y, b.w, b.h, 2, b.color, '#1a2a44');
     }
   }
@@ -1236,10 +1246,17 @@
     const p = game.player;
     const bulletSpeed = -GAME_RULES.playerBulletSpeed;
     
-    // Determine bullet type
+    // Handle laser weapon separately - creates beam instead of bullets
+    if (p.powerUps.has('powerlaser')) {
+      const laserX = p.x + p.w / 2;
+      const laserY = p.y;
+      game.laserBeam = createLaserBeam(laserX, laserY);
+      return; // Don't create bullets for laser
+    }
+    
+    // Determine bullet type for non-laser weapons
     let bulletType = 'normal';
-    if (p.powerUps.has('powerlaser')) bulletType = 'powerlaser';
-    else if (p.powerUps.has('piercing')) bulletType = 'piercing';
+    if (p.powerUps.has('piercing')) bulletType = 'piercing';
     else if (p.powerUps.has('explosive')) bulletType = 'explosive';
 
     if (p.powerUps.has('multishot')) {
@@ -1629,6 +1646,7 @@
             p.powerUps.clear();
             p.shieldHits = 0;
             game.ally = null; // Remove ally when player dies
+            game.laserBeam = null; // Remove laser beam when player dies
             game.gameOver = true;
             playGameOverSound();
           }
@@ -1782,6 +1800,7 @@
     game.powerUps = [];
     game.notifications = [];
     game.ally = null;
+    game.laserBeam = null;
     game.score = 0;
     game.lives = GAME_RULES.initialLives;
     game.wave = 1;
@@ -1808,6 +1827,10 @@
       if (game.ally && game.ally.active) {
         updateAlly(game.ally, delta);
       }
+      if (game.laserBeam) {
+        game.laserBeam = updateLaserBeam(game.laserBeam, delta);
+        handleLaserCollisions(game.laserBeam);
+      }
       handleCollisions();
       checkWaveProgression();
     }
@@ -1823,6 +1846,9 @@
     }
     for (const b of game.playerBullets) drawBullet(b);
     for (const b of game.enemyBullets) drawBullet(b);
+    if (game.laserBeam) {
+      drawLaserBeam(game.laserBeam);
+    }
     for (const p of game.powerUps) drawPowerUp(p);
     drawPlayer();
     if (game.ally && game.ally.active) {
