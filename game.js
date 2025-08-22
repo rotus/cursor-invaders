@@ -1753,6 +1753,18 @@
         createSound(800, 0.1, 'sine', 0.1);
       }
     }
+    if (pressedKeys.has('l')) {
+      // Secret laser cheat - give player the power laser weapon
+      const p = game.player;
+      p.powerUps.delete('piercing');
+      p.powerUps.delete('explosive');
+      p.powerUps.add('powerlaser');
+      // Subtle confirmation beep (higher pitched than normal sounds)
+      if (game.soundEnabled) {
+        createSound(1200, 0.08, 'sine', 0.04);
+      }
+      pressedKeys.delete('l');
+    }
   }
 
   function restartGame() {
