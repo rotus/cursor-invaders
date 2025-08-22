@@ -36,10 +36,9 @@
     framesForFlash: 6,
     explosionDuration: 30,
     explosionParticles: 8,
-    powerUpDropChance: 0.12, // 12% chance for power-up drop (reduced)
+    powerUpDropChance: 0.045, // 4.5% chance for power-up drop (1-3 per level average)
     powerUpFallSpeed: 120,
     powerUpDuration: -1, // -1 means permanent until death
-    maxPowerUpsPerWave: 3, // Maximum 3 power-ups per wave
     allyDuration: 5000, // 5 seconds in milliseconds
   };
 
@@ -559,8 +558,8 @@
     powerUps: [], // Falling power-ups
     notifications: [], // Power-up pickup notifications
     ally: null, // Current ally (if any)
-    powerUpsDroppedThisWave: 0, // Track power-ups dropped in current wave
     score: 0,
+    highScore: parseInt(localStorage.getItem('cyberDefendersHighScore')) || 0,
     lives: GAME_RULES.initialLives,
     wave: 1,
     lastEnemyFireMs: 0,
@@ -576,7 +575,7 @@
     ctx.font = '14px ui-monospace, Menlo, Monaco, Consolas, monospace';
     ctx.textBaseline = 'middle';
 
-    const left = `Score: ${game.score}`;
+    const left = `Score: ${game.score} | High: ${game.highScore}`;
     const center = `Wave: ${game.wave}`;
     const right = `Lives: ${game.lives}`;
 
@@ -1407,11 +1406,9 @@
           // Check for row clear after destroying enemy
           checkRowClear(e);
           
-          // Random power-up drop (limited per wave)
-          if (Math.random() < GAME_RULES.powerUpDropChance && 
-              game.powerUpsDroppedThisWave < GAME_RULES.maxPowerUpsPerWave) {
+          // Random power-up drop
+          if (Math.random() < GAME_RULES.powerUpDropChance) {
             game.powerUps.push(createPowerUpDrop(e.x + e.w/2 - 12, e.y + e.h/2 - 12));
-            game.powerUpsDroppedThisWave++;
           }
           
           // Piercing bullets don't get destroyed
@@ -1528,7 +1525,6 @@
       game.playerBullets = [];
       game.enemyBullets = [];
       game.lastEnemyFireMs = 0;
-      game.powerUpsDroppedThisWave = 0; // Reset power-up drop counter for new wave
       
       // Give bonus life every 5 waves
       if (game.wave > 1 && (game.wave - 1) % 5 === 0) {
@@ -1561,6 +1557,12 @@
   }
 
   function restartGame() {
+    // Update high score if current score is higher
+    if (game.score > game.highScore) {
+      game.highScore = game.score;
+      localStorage.setItem('cyberDefendersHighScore', game.highScore.toString());
+    }
+    
     game.player = createPlayer();
     game.playerBullets = [];
     game.enemyBullets = [];
@@ -1569,7 +1571,6 @@
     game.powerUps = [];
     game.notifications = [];
     game.ally = null;
-    game.powerUpsDroppedThisWave = 0;
     game.score = 0;
     game.lives = GAME_RULES.initialLives;
     game.wave = 1;
