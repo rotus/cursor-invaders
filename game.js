@@ -241,6 +241,15 @@
     setTimeout(() => createSound(1319, 0.3, 'sine', 0.03), 600); // High E note
   }
 
+  function playGameOverSound() {
+    // Dramatic descending game over sound
+    createSound(220, 0.4, 'square', 0.15); // Low A
+    setTimeout(() => createSound(196, 0.4, 'square', 0.12), 200); // G
+    setTimeout(() => createSound(174, 0.4, 'square', 0.10), 400); // F
+    setTimeout(() => createSound(146, 0.6, 'sawtooth', 0.08), 600); // D
+    setTimeout(() => createSound(110, 0.8, 'triangle', 0.06), 800); // Very low A
+  }
+
   /** Explosion System */
   function createExplosion(x, y, color = '#FF6B6B', size = 20) {
     const particles = [];
@@ -558,6 +567,7 @@
     powerUps: [], // Falling power-ups
     notifications: [], // Power-up pickup notifications
     ally: null, // Current ally (if any)
+    laserBeam: null, // Active laser beam
     score: 0,
     highScore: parseInt(localStorage.getItem('cyberDefendersHighScore')) || 0,
     lives: GAME_RULES.initialLives,
@@ -1317,6 +1327,119 @@
     game.enemyBullets = game.enemyBullets.filter((b) => b.y < WORLD.height + 10);
   }
 
+  /** Laser Beam System */
+  function createLaserBeam(x, y) {
+    return {
+      x: x,
+      y: y,
+      width: 12,
+      endY: 0, // Top of screen
+      duration: 150, // milliseconds
+      timeRemaining: 150,
+      damage: 3, // High damage
+      color: '#FF0000',
+      glowColor: '#FFAA00',
+      intensity: 1.0, // For pulsing effect
+      hitEnemies: new Set(), // Track which enemies were hit to prevent multiple hits
+    };
+  }
+
+  function updateLaserBeam(laser, delta) {
+    if (!laser) return null;
+    
+    laser.timeRemaining -= delta * 1000;
+    laser.intensity = Math.max(0.3, laser.timeRemaining / laser.duration);
+    
+    if (laser.timeRemaining <= 0) {
+      return null; // Laser expired
+    }
+    
+    return laser;
+  }
+
+  function drawLaserBeam(laser) {
+    if (!laser) return;
+    
+    const beamWidth = laser.width * laser.intensity;
+    const glowWidth = beamWidth * 2;
+    
+    ctx.save();
+    
+    // Draw outer glow
+    const glowGradient = ctx.createLinearGradient(laser.x - glowWidth/2, 0, laser.x + glowWidth/2, 0);
+    glowGradient.addColorStop(0, 'rgba(255, 170, 0, 0)');
+    glowGradient.addColorStop(0.3, `rgba(255, 170, 0, ${0.3 * laser.intensity})`);
+    glowGradient.addColorStop(0.5, `rgba(255, 0, 0, ${0.6 * laser.intensity})`);
+    glowGradient.addColorStop(0.7, `rgba(255, 170, 0, ${0.3 * laser.intensity})`);
+    glowGradient.addColorStop(1, 'rgba(255, 170, 0, 0)');
+    
+    ctx.fillStyle = glowGradient;
+    ctx.fillRect(laser.x - glowWidth/2, laser.endY, glowWidth, laser.y - laser.endY);
+    
+    // Draw core beam
+    const coreGradient = ctx.createLinearGradient(laser.x - beamWidth/2, 0, laser.x + beamWidth/2, 0);
+    coreGradient.addColorStop(0, 'rgba(255, 0, 0, 0)');
+    coreGradient.addColorStop(0.2, `rgba(255, 100, 100, ${0.8 * laser.intensity})`);
+    coreGradient.addColorStop(0.5, `rgba(255, 255, 255, ${laser.intensity})`);
+    coreGradient.addColorStop(0.8, `rgba(255, 100, 100, ${0.8 * laser.intensity})`);
+    coreGradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    
+    ctx.fillStyle = coreGradient;
+    ctx.fillRect(laser.x - beamWidth/2, laser.endY, beamWidth, laser.y - laser.endY);
+    
+    // Add sparks along the beam for extra effect
+    const sparkCount = Math.floor(5 * laser.intensity);
+    for (let i = 0; i < sparkCount; i++) {
+      const sparkY = laser.endY + (laser.y - laser.endY) * Math.random();
+      const sparkX = laser.x + (Math.random() - 0.5) * beamWidth;
+      const sparkSize = 2 + Math.random() * 3;
+      
+      ctx.fillStyle = `rgba(255, 255, 200, ${laser.intensity})`;
+      ctx.beginPath();
+      ctx.arc(sparkX, sparkY, sparkSize, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    ctx.restore();
+  }
+
+  function handleLaserCollisions(laser) {
+    if (!laser) return;
+    
+    // Check collision with all enemies in the laser path
+    for (const enemy of game.formation.enemies) {
+      if (!enemy.alive || laser.hitEnemies.has(enemy)) continue;
+      
+      // Check if enemy is in the laser beam path
+      const enemyCenterX = enemy.x + enemy.w / 2;
+      const beamLeft = laser.x - laser.width / 2;
+      const beamRight = laser.x + laser.width / 2;
+      
+      if (enemyCenterX >= beamLeft && enemyCenterX <= beamRight &&
+          enemy.y + enemy.h >= laser.endY && enemy.y <= laser.y) {
+        
+        // Enemy hit by laser!
+        enemy.alive = false;
+        enemy.flashFrames = GAME_RULES.framesForFlash;
+        game.score += enemy.type.score;
+        laser.hitEnemies.add(enemy); // Prevent multiple hits
+        
+        // Create explosion
+        const explosionX = enemy.x + enemy.w / 2;
+        const explosionY = enemy.y + enemy.h / 2;
+        game.explosions.push(createExplosion(explosionX, explosionY, enemy.type.color));
+        
+        playEnemyDestroySound();
+        checkRowClear(enemy);
+        
+        // Random power-up drop
+        if (Math.random() < GAME_RULES.powerUpDropChance) {
+          game.powerUps.push(createPowerUpDrop(enemy.x + enemy.w/2 - 12, enemy.y + enemy.h/2 - 12));
+        }
+      }
+    }
+  }
+
   /** Power-Up Management */
   function updatePowerUps(delta) {
     for (const p of game.powerUps) {
@@ -1498,6 +1621,7 @@
             p.shieldHits = 0;
             game.ally = null; // Remove ally when player dies
             game.gameOver = true;
+            playGameOverSound();
           }
           
           // Create explosion and play sound when player is hit
@@ -1591,6 +1715,7 @@
     for (const e of remaining) {
       if (e.y + e.h >= game.player.y) {
         game.gameOver = true;
+        playGameOverSound();
         break;
       }
     }
@@ -1673,7 +1798,7 @@
     if (game.paused) {
       drawBanner('Paused', 'Press P to resume');
     } else if (game.gameOver) {
-      drawBanner('Game Over', 'Network compromised! Press R to restart and defend again');
+      drawBanner('💀 Game Over 💀', 'Network compromised! Press R to restart and defend again');
     } else if (game.wave === 1 && game.score === 0) {
       drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Neutralize all threats!');
     }
