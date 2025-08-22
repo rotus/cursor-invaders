@@ -176,6 +176,8 @@
   }, { once: true });
   
   function createSound(frequency, duration, type = 'sine', volume = 0.1) {
+    if (!audioContext || !game.soundEnabled) return;
+    
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();
     
@@ -552,7 +554,7 @@
     return {
       enemies,
       direction: 1,
-      speed: GAME_RULES.formationMoveSpeed + wave * 6,
+      speed: GAME_RULES.formationMoveSpeed + wave * 3,
       stepDownPending: false,
     };
   }
@@ -575,6 +577,7 @@
     lastEnemyFireMs: 0,
     paused: false,
     gameOver: false,
+    soundEnabled: true, // Sound toggle state
   };
 
   /** UI drawing */
@@ -587,7 +590,8 @@
 
     const left = `Score: ${game.score} | High: ${game.highScore}`;
     const center = `Wave: ${game.wave}`;
-    const right = `Lives: ${game.lives}`;
+    const soundIcon = game.soundEnabled ? '🔊' : '🔇';
+    const right = `Lives: ${game.lives} | ${soundIcon}`;
 
     ctx.fillText(left, 24, 27);
     const centerX = WORLD.width / 2 - ctx.measureText(center).width / 2;
@@ -1731,6 +1735,14 @@
       restartGame();
       pressedKeys.delete('r');
     }
+    if (pressedKeys.has('s')) {
+      game.soundEnabled = !game.soundEnabled;
+      pressedKeys.delete('s');
+      // Play a quick beep to confirm toggle (only if sound is being enabled)
+      if (game.soundEnabled) {
+        createSound(800, 0.1, 'sine', 0.1);
+      }
+    }
   }
 
   function restartGame() {
@@ -1800,7 +1812,7 @@
     } else if (game.gameOver) {
       drawBanner('💀 Game Over 💀', 'Network compromised! Press R to restart and defend again');
     } else if (game.wave === 1 && game.score === 0) {
-      drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Neutralize all threats!');
+      drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Pause: P  |  Sound: S  |  Neutralize all threats!');
     }
 
     // Draw notifications last so they appear above everything else
