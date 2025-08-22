@@ -127,6 +127,14 @@
       name: 'Wingman', 
       rarity: 0.05,
       description: 'Ally defender for 5 seconds'
+    },
+    { 
+      key: 'extralife', 
+      emoji: '❤️', 
+      color: '#FF1493', 
+      name: 'Extra Life', 
+      rarity: 0.015,
+      description: 'Gain an additional life'
     }
   ];
 
@@ -197,8 +205,11 @@
   }
 
   function playPlayerHitSound() {
-    createSound(150, 0.5, 'sawtooth', 0.1);
-    setTimeout(() => createSound(100, 0.3, 'square', 0.08), 100);
+    // Funny "ouch" sound - descending tone with wobble
+    createSound(300, 0.2, 'sawtooth', 0.12);
+    setTimeout(() => createSound(250, 0.15, 'square', 0.1), 100);
+    setTimeout(() => createSound(180, 0.25, 'triangle', 0.08), 200);
+    setTimeout(() => createSound(120, 0.3, 'sine', 0.06), 350);
   }
 
   function playWaveCompleteSound() {
@@ -212,6 +223,23 @@
     createSound(400, 0.1, 'sine', 0.08);
     setTimeout(() => createSound(600, 0.1, 'sine', 0.06), 50);
     setTimeout(() => createSound(800, 0.2, 'sine', 0.04), 100);
+  }
+
+  function playRowClearSound() {
+    // Epic row clear sound - triumphant fanfare
+    createSound(440, 0.3, 'sine', 0.1); // A note
+    setTimeout(() => createSound(554, 0.3, 'sine', 0.08), 100); // C# note
+    setTimeout(() => createSound(659, 0.4, 'sine', 0.06), 200); // E note
+    setTimeout(() => createSound(880, 0.5, 'triangle', 0.04), 300); // High A note
+  }
+
+  function playExtraLifeSound() {
+    // Magical ascending life sound - very special
+    createSound(523, 0.2, 'sine', 0.1); // C note
+    setTimeout(() => createSound(659, 0.2, 'sine', 0.08), 150); // E note
+    setTimeout(() => createSound(784, 0.3, 'sine', 0.06), 300); // G note
+    setTimeout(() => createSound(1047, 0.4, 'triangle', 0.04), 450); // High C note
+    setTimeout(() => createSound(1319, 0.3, 'sine', 0.03), 600); // High E note
   }
 
   /** Explosion System */
@@ -529,6 +557,7 @@
     formation: createFormation(1),
     explosions: [],
     powerUps: [], // Falling power-ups
+    notifications: [], // Power-up pickup notifications
     ally: null, // Current ally (if any)
     powerUpsDroppedThisWave: 0, // Track power-ups dropped in current wave
     score: 0,
@@ -574,10 +603,48 @@
   /** Rendering helpers */
   function drawPlayer() {
     const p = game.player;
-    const bodyColor = p.flashFrames > 0 ? '#fff' : '#62E9A6';
+    let bodyColor = p.flashFrames > 0 ? '#fff' : '#62E9A6';
+    
+    // Add visual effect for rapid fire
+    if (p.powerUps.has('rapidfire')) {
+      // Pulsing yellow glow for rapid fire
+      const pulse = 0.8 + Math.sin(performance.now() * 0.02) * 0.2;
+      ctx.save();
+      ctx.shadowColor = '#FFFF00';
+      ctx.shadowBlur = 15 * pulse;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      bodyColor = p.flashFrames > 0 ? '#fff' : '#AAFF62'; // Slightly yellow-green tint
+    }
+    
     drawRoundedRect(p.x, p.y, p.w, p.h, 6, bodyColor, '#1a2a44');
     ctx.fillStyle = '#1a2a44';
     ctx.fillRect(p.x + p.w / 2 - 6, p.y - 6, 12, 6);
+    
+    if (p.powerUps.has('rapidfire')) {
+      ctx.restore();
+      
+      // Add lightning bolts around the player for rapid fire
+      ctx.save();
+      ctx.strokeStyle = '#FFFF00';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.7;
+      
+      const time = performance.now() * 0.01;
+      for (let i = 0; i < 4; i++) {
+        const angle = (i / 4) * Math.PI * 2 + time;
+        const x1 = p.x + p.w/2 + Math.cos(angle) * 35;
+        const y1 = p.y + p.h/2 + Math.sin(angle) * 35;
+        const x2 = p.x + p.w/2 + Math.cos(angle) * 45;
+        const y2 = p.y + p.h/2 + Math.sin(angle) * 45;
+        
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   function drawBullet(b) {
@@ -607,10 +674,35 @@
     const pulseScale = 1 + Math.sin(p.pulseTime * 0.1) * 0.2;
     const size = Math.min(p.w, p.h) * pulseScale;
     
+    // Special effects for extra life (ultra rare)
+    if (p.type.key === 'extralife') {
+      // Extra bright glow and sparkles for extra life
+      ctx.save();
+      ctx.shadowColor = p.type.color;
+      ctx.shadowBlur = 25;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+      // Rainbow sparkle effect around extra life
+      const time = performance.now() * 0.005;
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + time;
+        const sparkleX = p.x + p.w/2 + Math.cos(angle) * (size * 0.7);
+        const sparkleY = p.y + p.h/2 + Math.sin(angle) * (size * 0.7);
+        const sparkleSize = 2 + Math.sin(time * 3 + i) * 1;
+        
+        ctx.fillStyle = `hsl(${(time * 100 + i * 60) % 360}, 100%, 70%)`;
+        ctx.beginPath();
+        ctx.arc(sparkleX, sparkleY, sparkleSize, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    
     // Background glow
     ctx.save();
     ctx.shadowColor = p.type.color;
-    ctx.shadowBlur = 15;
+    ctx.shadowBlur = p.type.key === 'extralife' ? 25 : 15;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
     
@@ -634,16 +726,93 @@
     ctx.restore();
   }
 
+  /** Notification System */
+  function createNotification(text, color = '#62E9A6') {
+    return {
+      text: text,
+      x: WORLD.width / 2,
+      y: WORLD.height / 2 - 80, // Moved up more to avoid banner overlap
+      color: color,
+      alpha: 1.0,
+      scale: 1.3, // Slightly larger for better visibility
+      life: 180, // frames (about 3 seconds at 60fps) - longer duration
+      maxLife: 180,
+    };
+  }
+
+  function updateNotifications(notifications, delta) {
+    for (let i = notifications.length - 1; i >= 0; i--) {
+      const notification = notifications[i];
+      notification.life -= 1;
+      
+      // Fade out and scale down over time
+      const lifePercent = notification.life / notification.maxLife;
+      notification.alpha = Math.max(0, lifePercent);
+      notification.scale = 1.2 + (1 - lifePercent) * 0.3; // Grow slightly as it fades
+      notification.y -= 0.5; // Float upward
+      
+      if (notification.life <= 0) {
+        notifications.splice(i, 1);
+      }
+    }
+  }
+
+  function drawNotifications(notifications) {
+    for (const notification of notifications) {
+      ctx.save();
+      ctx.globalAlpha = notification.alpha;
+      
+      // Set font first to measure text correctly
+      ctx.font = `bold ${22 * notification.scale}px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto`;
+      
+      // Draw background box for better readability
+      const textMetrics = ctx.measureText(notification.text);
+      const boxWidth = textMetrics.width + 40;
+      const boxHeight = 45;
+      
+      drawRoundedRect(
+        notification.x - boxWidth/2, 
+        notification.y - boxHeight/2, 
+        boxWidth, 
+        boxHeight, 
+        8, 
+        'rgba(0,0,0,0.85)', 
+        notification.color
+      );
+      
+      // Draw the text
+      ctx.fillStyle = notification.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      
+      // Add dark text shadow for contrast
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 2;
+      
+      ctx.fillText(notification.text, notification.x, notification.y);
+      ctx.restore();
+    }
+  }
+
   function drawPowerUpIndicators() {
-    if (game.player.powerUps.size === 0) return;
+    if (game.player.powerUps.size === 0 && !game.player.powerUps.has('shield')) return;
     
     const startX = 20;
     const startY = 60;
     let index = 0;
     
+    // Calculate total width including shield counter
+    let totalWidth = game.player.powerUps.size * 35;
+    if (game.player.powerUps.has('shield')) {
+      totalWidth += 80; // Extra space for shield counter
+    }
+    
     // Background for power-up indicators
-    const indicatorWidth = game.player.powerUps.size * 35 + 10;
-    drawRoundedRect(startX - 5, startY - 5, indicatorWidth, 35, 6, 'rgba(10,20,40,0.8)', '#1a2a44');
+    if (totalWidth > 0) {
+      drawRoundedRect(startX - 5, startY - 5, totalWidth + 10, 35, 6, 'rgba(10,20,40,0.8)', '#1a2a44');
+    }
     
     for (const powerUpKey of game.player.powerUps) {
       const powerUpType = POWERUP_TYPES.find(p => p.key === powerUpKey);
@@ -662,18 +831,37 @@
       }
     }
     
-    // Shield indicator
-    if (game.player.powerUps.has('shield') && game.player.shieldHits < game.player.maxShieldHits) {
+    // Shield counter and visual indicator
+    if (game.player.powerUps.has('shield')) {
+      const shieldX = startX + index * 35;
+      const shieldY = startY;
       const shieldStrength = (game.player.maxShieldHits - game.player.shieldHits) / game.player.maxShieldHits;
-      ctx.fillStyle = `rgba(65, 105, 225, ${shieldStrength})`;
-      ctx.strokeStyle = '#4169E1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(game.player.x + game.player.w/2, game.player.y + game.player.h/2, 30, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 0.3 * shieldStrength;
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      const hitsRemaining = game.player.maxShieldHits - game.player.shieldHits;
+      
+      // Shield icon with counter
+      ctx.font = '16px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4169E1';
+      ctx.fillText('🛡️', shieldX + 12, shieldY + 8);
+      
+      // Shield counter text
+      ctx.font = 'bold 12px ui-monospace, Menlo, Monaco, Consolas, monospace';
+      ctx.fillStyle = hitsRemaining > 1 ? '#4169E1' : '#FF6B6B'; // Red when only 1 hit left
+      ctx.fillText(`${hitsRemaining}`, shieldX + 12, shieldY + 20);
+      
+      // Shield aura around player
+      if (game.player.shieldHits < game.player.maxShieldHits) {
+        ctx.save();
+        ctx.fillStyle = `rgba(65, 105, 225, ${shieldStrength * 0.3})`;
+        ctx.strokeStyle = '#4169E1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(game.player.x + game.player.w/2, game.player.y + game.player.h/2, 30, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
@@ -1037,7 +1225,7 @@
     const leftBound = 10;
        const rightBound = WORLD.width - 10;
 
-    const speedBoost = Math.max(1, 1 + (1 - alive.length / f.enemies.length) * 0.9 + (game.wave - 1) * 0.12);
+    const speedBoost = Math.max(1, 1 + (1 - alive.length / f.enemies.length) * 0.9);
     const dx = f.direction * f.speed * speedBoost * delta;
 
     if (!f.stepDownPending) {
@@ -1104,45 +1292,60 @@
       case 'shield':
         p.powerUps.add('shield');
         p.shieldHits = 0; // Reset shield to full strength
+        game.notifications.push(createNotification('🛡️ SHIELD: Absorbs 3 hits', '#4169E1'));
         break;
       case 'speed':
         p.powerUps.add('speed');
+        game.notifications.push(createNotification('💨 SPEED: 50% faster movement', '#32CD32'));
         break;
       case 'rapidfire':
         p.powerUps.add('rapidfire');
+        game.notifications.push(createNotification('⚡ RAPID FIRE: Shoots 2x faster', '#FFFF00'));
         break;
       case 'tripleshot':
         // Replace multishot if active
         p.powerUps.delete('multishot');
         p.powerUps.add('tripleshot');
+        game.notifications.push(createNotification('🔺 TRIPLE SHOT: 3 bullets spread', '#00FFFF'));
         break;
       case 'multishot':
         // Replace tripleshot if active
         p.powerUps.delete('tripleshot');
         p.powerUps.add('multishot');
+        game.notifications.push(createNotification('✨ STAR BURST: 5-way shooting', '#FFD700'));
         break;
       case 'powerlaser':
         // Replace other weapon types
         p.powerUps.delete('piercing');
         p.powerUps.delete('explosive');
         p.powerUps.add('powerlaser');
+        game.notifications.push(createNotification('🔥 POWER LASER: Double damage beam', '#FF0000'));
         break;
       case 'piercing':
         // Replace other weapon types
         p.powerUps.delete('powerlaser');
         p.powerUps.delete('explosive');
         p.powerUps.add('piercing');
+        game.notifications.push(createNotification('🏹 PIERCING: Pass through enemies', '#FF69B4'));
         break;
       case 'explosive':
         // Replace other weapon types
         p.powerUps.delete('powerlaser');
         p.powerUps.delete('piercing');
         p.powerUps.add('explosive');
+        game.notifications.push(createNotification('💥 EXPLOSIVE: Area damage blast', '#FF4500'));
         break;
       case 'ally':
         // Activate ally wingman
         game.ally = createAlly();
+        game.notifications.push(createNotification('👥 WINGMAN: 5-second ally fighter', '#9370DB'));
         break;
+      case 'extralife':
+        // Add extra life
+        game.lives += 1;
+        game.notifications.push(createNotification('❤️ EXTRA LIFE: +1 Life gained!', '#FF1493'));
+        playExtraLifeSound();
+        return; // Don't play normal power-up sound
     }
     
     playPowerUpSound();
@@ -1200,6 +1403,9 @@
           }
           
           playEnemyDestroySound();
+          
+          // Check for row clear after destroying enemy
+          checkRowClear(e);
           
           // Random power-up drop (limited per wave)
           if (Math.random() < GAME_RULES.powerUpDropChance && 
@@ -1281,6 +1487,38 @@
     }
   }
 
+  /** Row Clear Detection */
+  function checkRowClear(destroyedEnemy) {
+    // Find all enemies in the same row as the destroyed enemy
+    const destroyedRow = destroyedEnemy.y;
+    const tolerance = 5; // Allow small Y position differences
+    
+    const enemiesInRow = game.formation.enemies.filter(enemy => 
+      Math.abs(enemy.y - destroyedRow) <= tolerance
+    );
+    
+    // Check if all enemies in this row are dead
+    const aliveInRow = enemiesInRow.filter(enemy => enemy.alive);
+    
+    if (aliveInRow.length === 0 && enemiesInRow.length > 0) {
+      // Row is completely cleared!
+      playRowClearSound();
+      
+      // Create special visual effect - sparkle line across the row
+      for (let i = 0; i < 10; i++) {
+        const sparkleX = 50 + i * (WORLD.width - 100) / 9;
+        const sparkleY = destroyedRow + destroyedEnemy.h / 2;
+        
+        // Create golden sparkle explosions
+        setTimeout(() => {
+          game.explosions.push(createExplosion(sparkleX, sparkleY, '#FFD700', 15));
+        }, i * 50);
+      }
+      
+      // Row cleared! (visual effect only, no notification)
+    }
+  }
+
   /** Win/Lose and next wave */
   function checkWaveProgression() {
     const remaining = game.formation.enemies.filter((e) => e.alive);
@@ -1291,6 +1529,14 @@
       game.enemyBullets = [];
       game.lastEnemyFireMs = 0;
       game.powerUpsDroppedThisWave = 0; // Reset power-up drop counter for new wave
+      
+      // Give bonus life every 5 waves
+      if (game.wave > 1 && (game.wave - 1) % 5 === 0) {
+        game.lives += 1;
+        game.notifications.push(createNotification('🏆 MILESTONE: +1 Life for wave ' + (game.wave - 1) + '!', '#FFD700'));
+        playExtraLifeSound();
+      }
+      
       playWaveCompleteSound();
     }
 
@@ -1321,6 +1567,7 @@
     game.formation = createFormation(1);
     game.explosions = [];
     game.powerUps = [];
+    game.notifications = [];
     game.ally = null;
     game.powerUpsDroppedThisWave = 0;
     game.score = 0;
@@ -1353,8 +1600,9 @@
       checkWaveProgression();
     }
     
-    // Always update explosions, even when paused
+    // Always update explosions and notifications, even when paused
     updateExplosions(game.explosions, delta);
+    updateNotifications(game.notifications, delta);
 
     // Draw everything
     drawHUD();
@@ -1376,6 +1624,9 @@
     } else if (game.wave === 1 && game.score === 0) {
       drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Neutralize all threats!');
     }
+
+    // Draw notifications last so they appear above everything else
+    drawNotifications(game.notifications);
 
     requestAnimationFrame(frame);
   }
