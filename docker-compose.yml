@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  cursor-invaders:
+    build: .
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - NODE_ENV=production

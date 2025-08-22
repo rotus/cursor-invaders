@@ -1,0 +1,20 @@
+# Git files
+.git/
+.gitignore
+
+# Development files
+node_modules/
+*.log
+
+# Documentation (optional - remove if you want README in container)
+# README.md
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo

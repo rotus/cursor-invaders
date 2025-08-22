@@ -1,0 +1,13 @@
+# Alternative: Use Chainguard's nginx image (slightly larger but more features)
+FROM cgr.dev/chainguard/nginx:latest
+
+# Copy game files to nginx html directory
+COPY --chown=65532:65532 index.html /var/lib/nginx/html/
+COPY --chown=65532:65532 styles.css /var/lib/nginx/html/
+COPY --chown=65532:65532 game.js /var/lib/nginx/html/
+COPY --chown=65532:65532 README.md /var/lib/nginx/html/
+
+# Expose port 8080 (nginx runs on this port in Chainguard image)
+EXPOSE 8080
+
+# Container runs as non-root user by default

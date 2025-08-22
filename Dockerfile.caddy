@@ -1,0 +1,14 @@
+# Alternative: Use Chainguard's Caddy image (modern web server with automatic HTTPS)
+FROM cgr.dev/chainguard/caddy:latest
+
+# Copy game files to Caddy's default directory
+COPY --chown=65532:65532 index.html /usr/share/caddy/
+COPY --chown=65532:65532 styles.css /usr/share/caddy/
+COPY --chown=65532:65532 game.js /usr/share/caddy/
+COPY --chown=65532:65532 README.md /usr/share/caddy/
+
+# Expose port 8080
+EXPOSE 8080
+
+# Optional: Custom Caddyfile for specific configuration
+# COPY Caddyfile /etc/caddy/Caddyfile
