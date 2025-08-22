@@ -663,6 +663,50 @@
       drawRoundedRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 6, b.color, 'transparent');
       
       ctx.restore();
+    } else if (b.explosive) {
+      // Draw explosive bullet with special pulsing effect and spark trail
+      ctx.save();
+      
+      const time = performance.now() * 0.01;
+      const pulse = 1 + Math.sin(time * 2) * 0.3;
+      
+      // Glowing orange/red gradient background
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 15 * pulse;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+      // Draw pulsing explosive core
+      const coreSize = Math.max(b.w, b.h) * pulse;
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      
+      // Core explosive charge
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreSize / 2, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Inner bright core
+      ctx.fillStyle = '#FFFF88';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreSize / 4, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Spark effects around the bullet
+      for (let i = 0; i < 4; i++) {
+        const angle = time + (i * Math.PI / 2);
+        const sparkX = cx + Math.cos(angle) * (coreSize * 0.8);
+        const sparkY = cy + Math.sin(angle) * (coreSize * 0.8);
+        const sparkSize = 2 + Math.sin(time * 3 + i) * 1;
+        
+        ctx.fillStyle = '#FFAA00';
+        ctx.beginPath();
+        ctx.arc(sparkX, sparkY, sparkSize, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      ctx.restore();
     } else {
       drawRoundedRect(b.x, b.y, b.w, b.h, 2, b.color, '#1a2a44');
     }
@@ -1499,20 +1543,28 @@
     
     if (aliveInRow.length === 0 && enemiesInRow.length > 0) {
       // Row is completely cleared!
-      playRowClearSound();
       
-      // Create special visual effect - sparkle line across the row
-      for (let i = 0; i < 10; i++) {
-        const sparkleX = 50 + i * (WORLD.width - 100) / 9;
-        const sparkleY = destroyedRow + destroyedEnemy.h / 2;
+      // Check if this is the final row (no other alive enemies remaining)
+      const allAliveEnemies = game.formation.enemies.filter(enemy => enemy.alive);
+      const isFinalRow = allAliveEnemies.length === 0;
+      
+      // Skip animation for final row to improve performance during wave transition
+      if (!isFinalRow) {
+        playRowClearSound();
         
-        // Create golden sparkle explosions
-        setTimeout(() => {
-          game.explosions.push(createExplosion(sparkleX, sparkleY, '#FFD700', 15));
-        }, i * 50);
+        // Create special visual effect - sparkle line across the row
+        for (let i = 0; i < 10; i++) {
+          const sparkleX = 50 + i * (WORLD.width - 100) / 9;
+          const sparkleY = destroyedRow + destroyedEnemy.h / 2;
+          
+          // Create golden sparkle explosions
+          setTimeout(() => {
+            game.explosions.push(createExplosion(sparkleX, sparkleY, '#FFD700', 15));
+          }, i * 50);
+        }
       }
       
-      // Row cleared! (visual effect only, no notification)
+      // Row cleared! (visual effect only for non-final rows)
     }
   }
 
