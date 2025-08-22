@@ -1338,7 +1338,7 @@
     return {
       x: x,
       y: y,
-      width: 12,
+      width: 45, // Much wider beam for hitting multiple enemies
       endY: 0, // Top of screen
       duration: 150, // milliseconds
       timeRemaining: 150,
