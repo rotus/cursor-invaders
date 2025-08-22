@@ -1274,6 +1274,8 @@
   /** Formation movement and enemy fire */
   function updateFormation(delta, nowMs) {
     const f = game.formation;
+    if (!f || !f.enemies || f.enemies.length === 0) return; // Safety check
+    
     const alive = f.enemies.filter((e) => e.alive);
     if (alive.length === 0) return;
 
@@ -1408,7 +1410,7 @@
   }
 
   function handleLaserCollisions(laser) {
-    if (!laser) return;
+    if (!laser || !game.formation || !game.formation.enemies) return;
     
     // Check collision with all enemies in the laser path
     for (const enemy of game.formation.enemies) {
@@ -1539,6 +1541,7 @@
       const b = game.playerBullets[i];
       let bulletHit = false;
       
+      if (!game.formation || !game.formation.enemies) continue;
       for (const e of game.formation.enemies) {
         if (!e.alive) continue;
         if (rectsOverlap({ x: b.x, y: b.y, w: b.w, h: b.h }, { x: e.x, y: e.y, w: e.w, h: e.h })) {
@@ -1554,8 +1557,9 @@
           // Explosive bullets create larger explosions
           if (b.explosive) {
             // Damage nearby enemies
-            for (const nearbyEnemy of game.formation.enemies) {
-              if (!nearbyEnemy.alive) continue;
+            if (game.formation && game.formation.enemies) {
+              for (const nearbyEnemy of game.formation.enemies) {
+                if (!nearbyEnemy.alive) continue;
               const distance = Math.sqrt(
                 Math.pow(nearbyEnemy.x + nearbyEnemy.w/2 - explosionX, 2) + 
                 Math.pow(nearbyEnemy.y + nearbyEnemy.h/2 - explosionY, 2)
@@ -1569,6 +1573,7 @@
                   nearbyEnemy.type.color
                 ));
               }
+            }
             }
           }
           
@@ -1658,6 +1663,8 @@
 
   /** Row Clear Detection */
   function checkRowClear(destroyedEnemy) {
+    if (!game.formation || !game.formation.enemies) return;
+    
     // Find all enemies in the same row as the destroyed enemy
     const destroyedRow = destroyedEnemy.y;
     const tolerance = 5; // Allow small Y position differences
@@ -1673,7 +1680,8 @@
       // Row is completely cleared!
       
       // Check if this is the final row (no other alive enemies remaining)
-      const allAliveEnemies = game.formation.enemies.filter(enemy => enemy.alive);
+      const allAliveEnemies = game.formation && game.formation.enemies ? 
+        game.formation.enemies.filter(enemy => enemy.alive) : [];
       const isFinalRow = allAliveEnemies.length === 0;
       
       // Skip animation for final row to improve performance during wave transition
@@ -1698,6 +1706,8 @@
 
   /** Win/Lose and next wave */
   function checkWaveProgression() {
+    if (!game.formation || !game.formation.enemies) return;
+    
     const remaining = game.formation.enemies.filter((e) => e.alive);
     if (remaining.length === 0) {
       game.wave += 1;
@@ -1796,7 +1806,9 @@
 
     // Draw everything
     drawHUD();
-    for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+    if (game.formation && game.formation.enemies) {
+      for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+    }
     for (const b of game.playerBullets) drawBullet(b);
     for (const b of game.enemyBullets) drawBullet(b);
     for (const p of game.powerUps) drawPowerUp(p);
