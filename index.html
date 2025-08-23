@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cyber Defenders — Real Threat Defense</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,10 +14,12 @@
       <h1 class="title">Cyber Defenders</h1>
       <canvas id="game" width="800" height="600" aria-label="Realistic Cybersecurity Defense Game"></canvas>
       <div class="help">
-        <div><strong>Move:</strong> ← → or A D</div>
-        <div><strong>Shoot:</strong> Space</div>
-        <div><strong>Pause:</strong> P</div>
-        <div><strong>Restart:</strong> R</div>
+        <div><strong>MOVE:</strong> <span class="key">← →</span> or <span class="key">A D</span></div>
+        <div><strong>SHOOT:</strong> <span class="key">SPACE</span></div>
+        <div><strong>PAUSE:</strong> <span class="key">P</span></div>
+        <div><strong>RESTART:</strong> <span class="key">R</span></div>
+        <div><strong>SOUND:</strong> <span class="key">S</span></div>
+        <div class="coin-message">💰 INSERT COIN TO START 💰</div>
       </div>
     </main>
     <script src="game.js" defer></script>
