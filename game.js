@@ -40,6 +40,14 @@
     powerUpFallSpeed: 120,
     powerUpDuration: -1, // -1 means permanent until death
     allyDuration: 5000, // 5 seconds in milliseconds
+    // Boss configuration
+    bossWave: 20, // Dragon boss appears on wave 20
+    bossHealth: 500, // Boss health points
+    bossFireBombCooldown: 2000, // 2 seconds between fire bomb attacks
+    bossBulletCooldown: 800, // 0.8 seconds between bullet attacks
+    bossMovementSpeed: 120, // Boss movement speed
+    rageThreshold: 0.25, // Enter rage mode at 25% health
+    rageModeMultiplier: 2.5, // Attack frequency multiplier in rage mode
   };
 
   const ENEMY_TYPES = [
@@ -252,6 +260,42 @@
     setTimeout(() => createSound(110, 0.8, 'triangle', 0.06), 800); // Very low A
   }
 
+  // Boss-specific sound effects
+  function playBossAppearSound() {
+    // Deep, ominous boss entrance sound
+    createSound(80, 1, 'sawtooth', 0.2);
+    setTimeout(() => createSound(120, 0.8, 'sawtooth', 0.18), 300);
+    setTimeout(() => createSound(200, 0.6, 'triangle', 0.15), 800);
+  }
+
+  function playDragonRoarSound() {
+    // Fierce dragon roar
+    createSound(150, 0.3, 'sawtooth', 0.25);
+    setTimeout(() => createSound(100, 0.4, 'square', 0.20), 100);
+    setTimeout(() => createSound(60, 0.5, 'triangle', 0.15), 300);
+  }
+
+  function playFireBombSound() {
+    // Explosive whoosh and boom
+    createSound(400, 0.2, 'square', 0.18);
+    setTimeout(() => createSound(200, 0.4, 'sawtooth', 0.15), 100);
+    setTimeout(() => createSound(80, 0.3, 'triangle', 0.12), 300);
+  }
+
+  function playBossDefeatedSound() {
+    // Triumphant victory fanfare
+    const melody = [
+      {freq: 261.63, delay: 0},    // C
+      {freq: 329.63, delay: 150},  // E
+      {freq: 392.00, delay: 300},  // G
+      {freq: 523.25, delay: 450},  // High C
+      {freq: 659.25, delay: 600},  // High E
+    ];
+    melody.forEach(({freq, delay}) => {
+      setTimeout(() => createSound(freq, 0.5, 'triangle', 0.15), delay);
+    });
+  }
+
   /** Explosion System */
   function createExplosion(x, y, color = '#FF6B6B', size = 20) {
     const particles = [];
@@ -351,6 +395,527 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /** Dragon Boss System 🐉 */
+  function createDragonBoss() {
+    playBossAppearSound();
+    return {
+      x: WORLD.width / 2 - 40,
+      y: 80,
+      w: 80,
+      h: 60,
+      health: GAME_RULES.bossHealth,
+      maxHealth: GAME_RULES.bossHealth,
+      lastFireBombMs: 0,
+      lastBulletAttackMs: 0,
+      moveDirection: 1,
+      movePhase: 0, // For sinusoidal movement
+      isRageMode: false,
+      rageStartTime: 0,
+      attackPattern: 0, // 0=bullets, 1=fire bombs, 2=both
+      patternTimer: 0,
+    };
+  }
+
+  function updateDragonBoss(boss, delta, nowMs) {
+    if (!boss) return;
+
+    // Check for rage mode transition
+    const healthRatio = boss.health / boss.maxHealth;
+    if (healthRatio <= GAME_RULES.rageThreshold && !boss.isRageMode) {
+      boss.isRageMode = true;
+      boss.rageStartTime = nowMs;
+      playDragonRoarSound();
+    }
+
+    // Movement pattern - serpentine/sinusoidal movement
+    boss.movePhase += delta * 2;
+    boss.x += boss.moveDirection * GAME_RULES.bossMovementSpeed * delta;
+    boss.y = 80 + Math.sin(boss.movePhase) * 30;
+
+    // Boundary bouncing
+    if (boss.x <= 20 || boss.x >= WORLD.width - boss.w - 20) {
+      boss.moveDirection *= -1;
+    }
+
+    // Attack pattern cycling
+    boss.patternTimer += delta;
+    if (boss.patternTimer > 3) { // Change attack pattern every 3 seconds
+      boss.attackPattern = (boss.attackPattern + 1) % 3;
+      boss.patternTimer = 0;
+    }
+
+    // Attack frequency (faster in rage mode)
+    const rageMultiplier = boss.isRageMode ? GAME_RULES.rageModeMultiplier : 1;
+    
+    // Fire bomb attacks
+    const fireBombCooldown = GAME_RULES.bossFireBombCooldown / rageMultiplier;
+    if (nowMs - boss.lastFireBombMs > fireBombCooldown && 
+        (boss.attackPattern === 1 || boss.attackPattern === 2)) {
+      createFireBomb(boss.x + boss.w / 2, boss.y + boss.h);
+      boss.lastFireBombMs = nowMs;
+    }
+
+    // Bullet attacks
+    const bulletCooldown = GAME_RULES.bossBulletCooldown / rageMultiplier;
+    if (nowMs - boss.lastBulletAttackMs > bulletCooldown && 
+        (boss.attackPattern === 0 || boss.attackPattern === 2)) {
+      createBossBulletPattern(boss, rageMultiplier);
+      boss.lastBulletAttackMs = nowMs;
+    }
+  }
+
+  function createFireBomb(x, y) {
+    playFireBombSound();
+    game.enemyBullets.push({
+      x: x - 8,
+      y: y,
+      w: 16,
+      h: 16,
+      vy: GAME_RULES.enemyBulletSpeed * 0.6, // Slower than normal bullets
+      type: 'firebomb',
+      life: 0,
+      maxLife: 100, // For pulsing animation
+    });
+  }
+
+  function createBossBulletPattern(boss, rageMultiplier) {
+    const centerX = boss.x + boss.w / 2;
+    const centerY = boss.y + boss.h;
+    
+    if (boss.isRageMode) {
+      // Rage mode: spray pattern (5 bullets)
+      for (let i = -2; i <= 2; i++) {
+        game.enemyBullets.push({
+          x: centerX + i * 15 - 2,
+          y: centerY,
+          w: 4,
+          h: 8,
+          vy: GAME_RULES.enemyBulletSpeed * 1.2,
+          type: 'dragon',
+        });
+      }
+    } else {
+      // Normal mode: triple shot
+      for (let i = -1; i <= 1; i++) {
+        game.enemyBullets.push({
+          x: centerX + i * 20 - 2,
+          y: centerY,
+          w: 4,
+          h: 8,
+          vy: GAME_RULES.enemyBulletSpeed,
+          type: 'dragon',
+        });
+      }
+    }
+  }
+
+  function drawDragonBoss(boss) {
+    if (!boss) return;
+
+    ctx.save();
+    
+    // Rage mode effects
+    if (boss.isRageMode) {
+      // Red tint and pulsing effect
+      const pulseIntensity = 0.3 + 0.2 * Math.sin(performance.now() * 0.01);
+      ctx.filter = `hue-rotate(0deg) saturate(150%) brightness(${1 + pulseIntensity})`;
+    }
+
+    // Dragon body (main emoji)
+    ctx.font = `${boss.h}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    // Shadow effect
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillText('🐉', boss.x + boss.w/2 + 2, boss.y + boss.h/2 + 2);
+    
+    // Main dragon
+    if (boss.isRageMode) {
+      ctx.fillStyle = '#FF0000'; // Red in rage mode
+    } else {
+      ctx.fillStyle = '#FF4500'; // Orange-red normally
+    }
+    ctx.fillText('🐉', boss.x + boss.w/2, boss.y + boss.h/2);
+
+    ctx.restore();
+
+    // Boss health bar
+    drawBossHealthBar(boss);
+  }
+
+  function drawBossHealthBar(boss) {
+    const barWidth = 300;
+    const barHeight = 12;
+    const barX = (WORLD.width - barWidth) / 2;
+    const barY = 60;
+
+    // Background
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(barX - 4, barY - 4, barWidth + 8, barHeight + 8);
+
+    // Health bar background
+    ctx.fillStyle = '#333';
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    // Health bar fill
+    const healthRatio = boss.health / boss.maxHealth;
+    const fillWidth = barWidth * healthRatio;
+    
+    if (boss.isRageMode) {
+      ctx.fillStyle = '#FF0000'; // Red in rage mode
+    } else if (healthRatio > 0.6) {
+      ctx.fillStyle = '#00FF00'; // Green
+    } else if (healthRatio > 0.3) {
+      ctx.fillStyle = '#FFFF00'; // Yellow
+    } else {
+      ctx.fillStyle = '#FF4500'; // Orange
+    }
+    
+    ctx.fillRect(barX, barY, fillWidth, barHeight);
+
+    // Boss name
+    ctx.fillStyle = '#FFF';
+    ctx.font = '16px ui-monospace, Menlo, Monaco, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const bossName = boss.isRageMode ? '🔥 ENRAGED CYBER DRAGON 🔥' : '🐉 CYBER DRAGON BOSS';
+    ctx.fillText(bossName, WORLD.width / 2, barY - 20);
+
+    // Health text
+    ctx.font = '12px ui-monospace, Menlo, Monaco, Consolas, monospace';
+    ctx.fillText(`${boss.health}/${boss.maxHealth}`, WORLD.width / 2, barY + barHeight + 16);
+  }
+
+  /** Dragon Death Animation & Victory System 🎉 */
+  function startBossDeathSequence() {
+    console.log("💀 Starting boss death sequence...");
+    game.bossDefeated = true;
+    game.deathAnimationStartTime = performance.now();
+    
+    // Stop all movement and attacks
+    game.playerBullets = [];
+    game.enemyBullets = [];
+    game.powerUps = [];
+    
+    // Create initial massive explosion at boss center
+    const centerX = game.boss.x + game.boss.w / 2;
+    const centerY = game.boss.y + game.boss.h / 2;
+    for (let i = 0; i < 15; i++) {
+      const angle = (i / 15) * Math.PI * 2;
+      const distance = 20 + Math.random() * 30;
+      const expX = centerX + Math.cos(angle) * distance;
+      const expY = centerY + Math.sin(angle) * distance;
+      game.explosions.push(createExplosion(expX, expY, '#FF6600', 25 + Math.random() * 15));
+    }
+  }
+
+  function updateBossDeathAnimation(nowMs) {
+    if (!game.bossDefeated) return;
+    
+    const elapsed = nowMs - game.deathAnimationStartTime;
+    
+    // Phase 1: Continuous explosions (0-3 seconds)
+    if (elapsed < 3000 && game.boss) {
+      // Create random explosions on the dragon
+      if (Math.random() < 0.3) { // 30% chance each frame
+        const expX = game.boss.x + Math.random() * game.boss.w;
+        const expY = game.boss.y + Math.random() * game.boss.h;
+        const colors = ['#FF6600', '#FF0000', '#FFAA00', '#FF4500'];
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        game.explosions.push(createExplosion(expX, expY, color, 15 + Math.random() * 10));
+      }
+      
+      // Dragon shaking effect
+      game.boss.x += (Math.random() - 0.5) * 4;
+      game.boss.y += (Math.random() - 0.5) * 2;
+    }
+    
+    // Phase 2: Final mega explosion and disappear (3-4 seconds)
+    else if (elapsed >= 3000 && elapsed < 4000 && game.boss) {
+      if (elapsed > 3000 && elapsed < 3100) { // Only first 100ms of this phase
+        // Create massive final explosion
+        const centerX = game.boss.x + game.boss.w / 2;
+        const centerY = game.boss.y + game.boss.h / 2;
+        
+        for (let ring = 0; ring < 3; ring++) {
+          const radius = (ring + 1) * 40;
+          const count = (ring + 1) * 8;
+          for (let i = 0; i < count; i++) {
+            const angle = (i / count) * Math.PI * 2;
+            const expX = centerX + Math.cos(angle) * radius;
+            const expY = centerY + Math.sin(angle) * radius;
+            setTimeout(() => {
+              game.explosions.push(createExplosion(expX, expY, '#FFAA00', 30));
+            }, ring * 100);
+          }
+        }
+        
+        // Remove boss after explosion
+        setTimeout(() => {
+          game.boss = null;
+        }, 500);
+      }
+    }
+    
+    // Phase 3: Start victory screen (4-10 seconds) 
+    else if (elapsed >= 4000 && elapsed < 10000) {
+      if (!game.victoryScreen) {
+        console.log("🎉 Victory screen activated at", elapsed, "ms");
+        game.victoryScreen = true;
+        game.victoryStartTime = nowMs;
+      }
+    }
+    
+    // Phase 4: Start fade transition after celebrating victory (10+ seconds)
+    else if (elapsed >= 10000 && !game.fadeOut) {
+      console.log("🌅 Starting fade transition at", elapsed, "ms");
+      startFadeTransition();
+    }
+  }
+
+  function drawBossDeathAnimation(nowMs) {
+    if (!game.bossDefeated) return;
+    
+    const elapsed = nowMs - game.deathAnimationStartTime;
+    
+    // Draw the dying dragon with effects (if boss still exists)
+    if (elapsed < 3500 && game.boss) { // Dragon visible during death throes
+      ctx.save();
+      
+      // Flickering and color effects
+      const flicker = Math.sin(elapsed * 0.01) * 0.5 + 0.5;
+      ctx.globalAlpha = 0.3 + flicker * 0.7;
+      
+      // Red death tint
+      ctx.filter = 'hue-rotate(0deg) saturate(200%) brightness(150%) contrast(150%)';
+      
+      // Dragon death emoji with scaling effect
+      const scale = 1 + Math.sin(elapsed * 0.005) * 0.3;
+      const fontSize = game.boss.h * scale;
+      
+      ctx.font = `${fontSize}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillText('💀', game.boss.x + game.boss.w/2 + 3, game.boss.y + game.boss.h/2 + 3);
+      
+      // Dying dragon
+      ctx.fillStyle = '#FF0000';
+      ctx.fillText('💀', game.boss.x + game.boss.w/2, game.boss.y + game.boss.h/2);
+      
+      ctx.restore();
+    }
+  }
+
+  function drawVictoryScreen(nowMs) {
+    if (!game.victoryScreen) return;
+    
+    const elapsed = nowMs - game.victoryStartTime;
+    
+    // Semi-transparent overlay
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    
+    // Victory title
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    // Animated title
+    const titlePulse = 1 + Math.sin(elapsed * 0.003) * 0.1;
+    ctx.font = `${48 * titlePulse}px ui-monospace, Menlo, Monaco, Consolas, monospace`;
+    ctx.fillStyle = '#FFD700';
+    ctx.strokeStyle = '#FF6600';
+    ctx.lineWidth = 3;
+    
+    const title = '🎉 VICTORY! 🎉';
+    ctx.strokeText(title, WORLD.width / 2, 120);
+    ctx.fillText(title, WORLD.width / 2, 120);
+    
+    // Subtitle
+    ctx.font = '24px ui-monospace, Menlo, Monaco, Consolas, monospace';
+    ctx.fillStyle = '#00FF88';
+    ctx.fillText('🐉 CYBER DRAGON DEFEATED! 🐉', WORLD.width / 2, 170);
+    
+    // Game statistics
+    const gameTime = Math.floor((nowMs - game.gameStartTime) / 1000);
+    const minutes = Math.floor(gameTime / 60);
+    const seconds = gameTime % 60;
+    const timeStr = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    
+    // Calculate auto-restart countdown (6 seconds total for victory screen)
+    const victoryDuration = 6000; // 6 seconds
+    const timeUntilRestart = Math.max(0, victoryDuration - elapsed);
+    const secondsLeft = Math.ceil(timeUntilRestart / 1000);
+    
+    const restartMessage = timeUntilRestart > 0 
+      ? `Restarting in ${secondsLeft} seconds...`
+      : 'Restarting now...';
+      
+    const skipMessage = timeUntilRestart > 1000 ? 'Press R to restart immediately' : '';
+      
+    const stats = [
+      '🏆 MISSION ACCOMPLISHED! 🏆',
+      '',
+      `Final Score: ${game.score.toLocaleString()}`,
+      `High Score: ${game.highScore.toLocaleString()}`,
+      `Waves Completed: ${game.wave}`,
+      `Time Played: ${timeStr}`,
+      `Lives Remaining: ${game.lives}`,
+      '',
+      '🛡️ The network is secure! 🛡️',
+      'All cyber threats neutralized!',
+      '',
+      restartMessage,
+      skipMessage
+    ].filter(line => line !== ''); // Remove empty skip message when not needed
+    
+    ctx.font = '18px ui-monospace, Menlo, Monaco, Consolas, monospace';
+    let yPos = 220;
+    
+    for (const line of stats) {
+      if (line === '🏆 MISSION ACCOMPLISHED! 🏆') {
+        ctx.fillStyle = '#FFD700';
+        ctx.font = '22px ui-monospace, Menlo, Monaco, Consolas, monospace';
+      } else if (line.startsWith('Final Score') || line.startsWith('High Score')) {
+        ctx.fillStyle = '#00FFFF';
+        ctx.font = '20px ui-monospace, Menlo, Monaco, Consolas, monospace';
+      } else if (line === '' || line.includes('secure') || line.includes('neutralized')) {
+        ctx.fillStyle = '#00FF88';
+        ctx.font = '16px ui-monospace, Menlo, Monaco, Consolas, monospace';
+      } else if (line.includes('Restarting')) {
+        ctx.fillStyle = timeUntilRestart > 3000 ? '#00FF88' : '#FF6600';
+        ctx.font = '20px ui-monospace, Menlo, Monaco, Consolas, monospace';
+        // Pulsing effect for countdown - faster pulse when almost done
+        const pulseSpeed = timeUntilRestart < 3000 ? 0.01 : 0.005;
+        const pulse = 0.7 + Math.sin(elapsed * pulseSpeed) * 0.3;
+        ctx.globalAlpha = pulse;
+      } else if (line.includes('Press R to restart')) {
+        ctx.fillStyle = '#AAAAAA';
+        ctx.font = '14px ui-monospace, Menlo, Monaco, Consolas, monospace';
+        // Subtle pulse for restart instruction
+        const restartPulse = 0.6 + Math.sin(elapsed * 0.003) * 0.2;
+        ctx.globalAlpha = restartPulse;
+      } else {
+        ctx.fillStyle = '#CCCCCC';
+        ctx.font = '18px ui-monospace, Menlo, Monaco, Consolas, monospace';
+      }
+      
+      ctx.fillText(line, WORLD.width / 2, yPos);
+      ctx.globalAlpha = 1; // Reset alpha
+      yPos += line === '' ? 10 : 28;
+    }
+    
+    // Particle effects
+    if (elapsed < 10000) { // Show particles for first 10 seconds
+      for (let i = 0; i < 5; i++) {
+        const x = Math.random() * WORLD.width;
+        const y = Math.random() * WORLD.height;
+        const alpha = Math.random() * 0.5 + 0.3;
+        
+        ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    
+    ctx.restore();
+  }
+
+  /** Fade Transition System 🌅 */
+  function startFadeTransition() {
+    console.log("🎬 Starting fade transition...");
+    if (game.soundEnabled) {
+      createSound(440, 0.3, 'sine', 0.1); // Gentle transition sound
+    }
+    game.fadeOut = true;
+    game.fadeStartTime = performance.now();
+    game.fadeComplete = false;
+  }
+
+  function updateFadeTransition(nowMs) {
+    if (!game.fadeOut) return;
+    
+    const elapsed = nowMs - game.fadeStartTime;
+    const fadeDuration = 2000; // 2 seconds fade
+    
+    if (elapsed >= fadeDuration && !game.fadeComplete) {
+      console.log("🔄 Fade complete, initializing fresh game...");
+      // Fade is complete, initialize fresh game
+      game.fadeComplete = true;
+      initializeGameFromScratch();
+    }
+  }
+
+  function drawFadeOverlay(nowMs) {
+    if (!game.fadeOut) return;
+    
+    const elapsed = nowMs - game.fadeStartTime;
+    const fadeDuration = 2000; // 2 seconds
+    
+    // Calculate fade alpha (0 to 1)
+    let fadeAlpha = Math.min(1, elapsed / fadeDuration);
+    
+    // Draw fade overlay
+    ctx.save();
+    ctx.fillStyle = `rgba(0, 0, 0, ${fadeAlpha})`;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    ctx.restore();
+  }
+
+  function initializeGameFromScratch() {
+    // Complete game reset as if first time starting
+    console.log("🚀 Initializing fresh game...");
+    
+    // Clear all canvas effects and filters
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    
+    // Reset all game state to initial values
+    game.player = createPlayer();
+    game.playerBullets = [];
+    game.enemyBullets = [];
+    game.formation = createFormation(1);
+    game.explosions = [];
+    game.powerUps = [];
+    game.notifications = [];
+    game.ally = null;
+    game.laserBeam = null;
+    game.boss = null;
+    
+    // Reset core game values
+    game.score = 0;
+    game.lives = GAME_RULES.initialLives;
+    game.wave = 1;
+    game.lastEnemyFireMs = 0;
+    game.paused = false;
+    game.gameOver = false;
+    
+    // Reset all victory and transition states
+    game.bossDefeated = false;
+    game.deathAnimationStartTime = 0;
+    game.victoryScreen = false;
+    game.victoryStartTime = 0;
+    game.fadeOut = false;
+    game.fadeStartTime = 0;
+    game.fadeComplete = false;
+    game.gameStartTime = performance.now();
+    
+    // Show fresh start notification
+    setTimeout(() => {
+      if (game.wave === 1 && game.score === 0) {
+        game.notifications.push(createNotification('🌟 Network Defense System Initialized!', '#00FFFF'));
+      }
+    }, 500); // Half second delay to let everything settle
+    
+    console.log("✅ Fresh game initialization complete!");
   }
 
   /** Starfield background */
@@ -569,6 +1134,7 @@
     notifications: [], // Power-up pickup notifications
     ally: null, // Current ally (if any)
     laserBeam: null, // Active laser beam
+    boss: null, // Current boss (if any)
     score: 0,
     highScore: parseInt(localStorage.getItem('cyberDefendersHighScore')) || 0,
     lives: GAME_RULES.initialLives,
@@ -577,6 +1143,16 @@
     paused: false,
     gameOver: false,
     soundEnabled: true, // Sound toggle state
+    // Victory sequence states
+    bossDefeated: false,
+    deathAnimationStartTime: 0,
+    victoryScreen: false,
+    victoryStartTime: 0,
+    gameStartTime: performance.now(), // Track game duration
+    // Fade transition states
+    fadeOut: false,
+    fadeStartTime: 0,
+    fadeComplete: false
   };
 
   /** UI drawing */
@@ -587,15 +1163,16 @@
     ctx.font = '14px ui-monospace, Menlo, Monaco, Consolas, monospace';
     ctx.textBaseline = 'middle';
 
-    const left = `Score: ${game.score} | High: ${game.highScore}`;
+    const left = `Score: ${game.score.toLocaleString()} | High: ${game.highScore.toLocaleString()}`;
     const center = `Wave: ${game.wave}`;
     const soundIcon = game.soundEnabled ? '🔊' : '🔇';
     const right = `Lives: ${game.lives} | ${soundIcon}`;
 
-    ctx.fillText(left, 24, 27);
+    // Better spacing for left text (score)
+    ctx.fillText(left, 32, 27);
     const centerX = WORLD.width / 2 - ctx.measureText(center).width / 2;
     ctx.fillText(center, centerX, 27);
-    const rightX = WORLD.width - 24 - ctx.measureText(right).width;
+    const rightX = WORLD.width - 32 - ctx.measureText(right).width;
     ctx.fillText(right, rightX, 27);
   }
 
@@ -728,6 +1305,77 @@
       // Bright center line
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(b.x + b.w/2 - 1, b.y, 2, b.h);
+      
+      ctx.restore();
+    } else if (b.type === 'firebomb') {
+      // Draw fire bomb with explosive fiery effect
+      ctx.save();
+      
+      b.life = (b.life || 0) + 1;
+      const pulse = 1 + Math.sin(b.life * 0.2) * 0.4;
+      
+      // Outer fire glow
+      ctx.shadowColor = '#FF4500';
+      ctx.shadowBlur = 20 * pulse;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+      // Fire bomb core
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      
+      // Outer flame ring
+      ctx.fillStyle = '#FF6600';
+      ctx.beginPath();
+      ctx.arc(cx, cy, (b.w / 2) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Inner hot core
+      ctx.fillStyle = '#FFAA00';
+      ctx.beginPath();
+      ctx.arc(cx, cy, (b.w / 3) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Center explosive core
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(cx, cy, (b.w / 6), 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Fire particles
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + b.life * 0.1;
+        const radius = (b.w / 2) * (1 + pulse * 0.3);
+        const px = cx + Math.cos(angle) * radius;
+        const py = cy + Math.sin(angle) * radius;
+        
+        ctx.fillStyle = Math.random() > 0.5 ? '#FF4500' : '#FFAA00';
+        ctx.beginPath();
+        ctx.arc(px, py, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      ctx.restore();
+    } else if (b.type === 'dragon') {
+      // Dragon bullets - menacing dark projectiles with red energy
+      ctx.save();
+      
+      ctx.shadowColor = '#FF0000';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      
+      // Dark bullet body
+      ctx.fillStyle = '#660000';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      
+      // Red energy core
+      ctx.fillStyle = '#FF0000';
+      ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+      
+      // Bright center line
+      ctx.fillStyle = '#FFAA00';
+      ctx.fillRect(b.x + b.w/2 - 0.5, b.y, 1, b.h);
       
       ctx.restore();
     } else {
@@ -1364,6 +2012,7 @@
       glowColor: '#FFAA00',
       intensity: 1.0, // For pulsing effect
       hitEnemies: new Set(), // Track which enemies were hit to prevent multiple hits
+      hitBoss: false, // Track if boss was hit this frame
     };
   }
 
@@ -1372,6 +2021,9 @@
     
     laser.timeRemaining -= delta * 1000;
     laser.intensity = Math.max(0.3, laser.timeRemaining / laser.duration);
+    
+    // Reset hit flags each frame so laser can continue damaging
+    laser.hitBoss = false;
     
     if (laser.timeRemaining <= 0) {
       return null; // Laser expired
@@ -1427,9 +2079,38 @@
   }
 
   function handleLaserCollisions(laser) {
-    if (!laser || !game.formation || !game.formation.enemies) return;
+    if (!laser) return;
     
-    // Check collision with all enemies in the laser path
+    // Check collision with boss first
+    if (game.boss && !laser.hitBoss) {
+      const bossCenterX = game.boss.x + game.boss.w / 2;
+      const beamLeft = laser.x - laser.width / 2;
+      const beamRight = laser.x + laser.width / 2;
+      
+      // Check if boss is in the laser beam path
+      if (bossCenterX >= beamLeft && bossCenterX <= beamRight &&
+          game.boss.y + game.boss.h >= laser.endY && game.boss.y <= laser.y) {
+        
+        // Boss hit by laser! Apply massive damage
+        const laserDamage = 8; // Laser does significant damage to boss per frame
+        game.boss.health -= laserDamage;
+        game.boss.health = Math.max(0, game.boss.health);
+        laser.hitBoss = true; // Prevent multiple hits per frame
+        
+        // Create explosion effects on boss
+        const explosionX = laser.x + Math.random() * laser.width - laser.width / 2;
+        const explosionY = game.boss.y + Math.random() * game.boss.h;
+        game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 20));
+        
+        if (game.boss.health > 0) {
+          playEnemyDestroySound();
+        }
+      }
+    }
+    
+    // Check collision with regular enemies
+    if (!game.formation || !game.formation.enemies) return;
+    
     for (const enemy of game.formation.enemies) {
       if (!enemy.alive || laser.hitEnemies.has(enemy)) continue;
       
@@ -1617,6 +2298,39 @@
       }
     }
 
+    // Player bullets vs boss
+    if (game.boss) {
+      for (let i = game.playerBullets.length - 1; i >= 0; i--) {
+        const b = game.playerBullets[i];
+        if (rectsOverlap({ x: b.x, y: b.y, w: b.w, h: b.h }, 
+                         { x: game.boss.x, y: game.boss.y, w: game.boss.w, h: game.boss.h })) {
+          
+          // Calculate damage based on bullet type
+          let damage = 1;
+          if (b.type === 'piercing') damage = 2;
+          else if (b.explosive) damage = 3;
+          else if (b.type === 'powerlaser') damage = 5;
+          
+          game.boss.health -= damage;
+          game.boss.health = Math.max(0, game.boss.health); // Don't go below 0
+          
+          // Create explosion at hit point
+          const explosionX = b.x + b.w / 2;
+          const explosionY = b.y + b.h / 2;
+          game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 15));
+          
+          // Boss hit effects
+          if (game.boss.health > 0) {
+            playEnemyDestroySound();
+            // Boss flash effect could be added here
+          }
+          
+          // Remove bullet (even piercing bullets are stopped by boss)
+          game.playerBullets.splice(i, 1);
+        }
+      }
+    }
+
     // Enemy bullets vs player and ally
     for (let i = game.enemyBullets.length - 1; i >= 0; i--) {
       const b = game.enemyBullets[i];
@@ -1724,26 +2438,60 @@
 
   /** Win/Lose and next wave */
   function checkWaveProgression() {
+    // Check if we're in a boss wave
+    if (game.wave === GAME_RULES.bossWave && game.boss) {
+      // Boss wave logic - check if boss is defeated
+      if (game.boss.health <= 0 && !game.bossDefeated) {
+        // Boss defeated! Start epic death sequence
+        game.score += 5000; // Huge boss bonus
+        playBossDefeatedSound();
+        startBossDeathSequence();
+      }
+      
+      // Check if boss reached player
+      if (game.boss && game.boss.y + game.boss.h >= game.player.y) {
+        game.gameOver = true;
+        playGameOverSound();
+      }
+      
+      return; // Exit early for boss waves
+    }
+    
+    // Regular wave logic
     if (!game.formation || !game.formation.enemies) return;
     
     const remaining = game.formation.enemies.filter((e) => e.alive);
     if (remaining.length === 0) {
       game.wave += 1;
-      game.formation = createFormation(game.wave);
+      
+      // Check if next wave is a boss wave
+      if (game.wave === GAME_RULES.bossWave) {
+        // Spawn dragon boss instead of regular formation
+        game.boss = createDragonBoss();
+        game.formation = null; // No regular enemies during boss fight
+        game.notifications.push(createNotification('🐉 BOSS BATTLE: Cyber Dragon Awakened!', '#FF0000'));
+      } else {
+        // Regular wave
+        game.formation = createFormation(game.wave);
+      }
+      
       game.playerBullets = [];
       game.enemyBullets = [];
       game.lastEnemyFireMs = 0;
       
-      // Give bonus life every 5 waves
-      if (game.wave > 1 && (game.wave - 1) % 5 === 0) {
+      // Give bonus life every 5 waves (but not on boss wave)
+      if (game.wave > 1 && (game.wave - 1) % 5 === 0 && game.wave !== GAME_RULES.bossWave) {
         game.lives += 1;
         game.notifications.push(createNotification('🏆 MILESTONE: +1 Life for wave ' + (game.wave - 1) + '!', '#FFD700'));
         playExtraLifeSound();
       }
       
-      playWaveCompleteSound();
+      if (game.wave !== GAME_RULES.bossWave) {
+        playWaveCompleteSound();
+      }
     }
 
+    // Check if regular enemies reached player
     for (const e of remaining) {
       if (e.y + e.h >= game.player.y) {
         game.gameOver = true;
@@ -1783,30 +2531,34 @@
       }
       pressedKeys.delete('l');
     }
+    if (pressedKeys.has('\\')) {
+      // Secret boss testing shortcut - jump to wave 20 (dragon boss)
+      if (game.wave !== GAME_RULES.bossWave) {
+        game.wave = GAME_RULES.bossWave;
+        game.boss = createDragonBoss();
+        game.formation = null; // Clear regular enemies
+        game.playerBullets = [];
+        game.enemyBullets = [];
+        game.powerUps = [];
+        game.explosions = [];
+        game.notifications.push(createNotification('🐉 BOSS TESTING MODE ACTIVATED!', '#FF0000'));
+        if (game.soundEnabled) {
+          createSound(666, 0.2, 'sawtooth', 0.08); // Ominous testing sound
+        }
+      }
+      pressedKeys.delete('\\');
+    }
   }
 
   function restartGame() {
-    // Update high score if current score is higher
+    // Update high score if current score is higher (before resetting score)
     if (game.score > game.highScore) {
       game.highScore = game.score;
       localStorage.setItem('cyberDefendersHighScore', game.highScore.toString());
     }
     
-    game.player = createPlayer();
-    game.playerBullets = [];
-    game.enemyBullets = [];
-    game.formation = createFormation(1);
-    game.explosions = [];
-    game.powerUps = [];
-    game.notifications = [];
-    game.ally = null;
-    game.laserBeam = null;
-    game.score = 0;
-    game.lives = GAME_RULES.initialLives;
-    game.wave = 1;
-    game.lastEnemyFireMs = 0;
-    game.paused = false;
-    game.gameOver = false;
+    // Use the comprehensive initialization function
+    initializeGameFromScratch();
   }
 
   /** Main loop */
@@ -1819,54 +2571,110 @@
     handleMetaKeys();
     drawBackground(deltaMs);
 
-    if (!game.paused && !game.gameOver) {
-      updatePlayer(delta);
-      updateFormation(delta, now);
-      updateBullets(delta);
-      updatePowerUps(delta);
-      if (game.ally && game.ally.active) {
-        updateAlly(game.ally, delta);
+    // Always update fade transition
+    if (game.fadeOut) {
+      updateFadeTransition(now);
+    }
+    
+    // Always update boss death animation (even during victory screen)
+    if (game.bossDefeated) {
+      updateBossDeathAnimation(now);
+    }
+    
+    if (!game.paused && !game.gameOver && !game.victoryScreen && !game.fadeOut) {
+      // Normal game updates (skip during boss death animation)
+      if (!game.bossDefeated) {
+        // Normal game updates
+        updatePlayer(delta);
+        updateFormation(delta, now);
+        updateBullets(delta);
+        updatePowerUps(delta);
+        if (game.ally && game.ally.active) {
+          updateAlly(game.ally, delta);
+        }
+        if (game.laserBeam) {
+          game.laserBeam = updateLaserBeam(game.laserBeam, delta);
+          handleLaserCollisions(game.laserBeam);
+        }
+        if (game.boss) {
+          updateDragonBoss(game.boss, delta, now);
+        }
+        handleCollisions();
+        checkWaveProgression();
       }
-      if (game.laserBeam) {
-        game.laserBeam = updateLaserBeam(game.laserBeam, delta);
-        handleLaserCollisions(game.laserBeam);
-      }
-      handleCollisions();
-      checkWaveProgression();
     }
     
     // Always update explosions and notifications, even when paused
     updateExplosions(game.explosions, delta);
     updateNotifications(game.notifications, delta);
 
-    // Draw everything
-    drawHUD();
-    if (game.formation && game.formation.enemies) {
-      for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+    // Draw everything (unless we're fading out)
+    if (!game.victoryScreen && !game.fadeOut) {
+      drawHUD();
+      if (game.formation && game.formation.enemies) {
+        for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+      }
+      if (game.boss && !game.bossDefeated) {
+        drawDragonBoss(game.boss);
+      }
+      // Draw boss death animation if in progress
+      if (game.bossDefeated) {
+        drawBossDeathAnimation(now);
+      }
+      for (const b of game.playerBullets) drawBullet(b);
+      for (const b of game.enemyBullets) drawBullet(b);
+      if (game.laserBeam) {
+        drawLaserBeam(game.laserBeam);
+      }
+      for (const p of game.powerUps) drawPowerUp(p);
+      drawPlayer();
+      if (game.ally && game.ally.active) {
+        drawAlly(game.ally);
+      }
+      drawPowerUpIndicators();
     }
-    for (const b of game.playerBullets) drawBullet(b);
-    for (const b of game.enemyBullets) drawBullet(b);
-    if (game.laserBeam) {
-      drawLaserBeam(game.laserBeam);
+    
+    // Draw fresh game elements if fade completed
+    if (game.fadeComplete) {
+      drawHUD();
+      if (game.formation && game.formation.enemies) {
+        for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+      }
+      drawPlayer();
     }
-    for (const p of game.powerUps) drawPowerUp(p);
-    drawPlayer();
-    if (game.ally && game.ally.active) {
-      drawAlly(game.ally);
-    }
-    drawPowerUpIndicators();
+    
     drawExplosions(game.explosions);
+    
+    // Draw victory screen if active
+    if (game.victoryScreen) {
+      drawVictoryScreen(now);
+    }
 
-    if (game.paused) {
-      drawBanner('Paused', 'Press P to resume');
-    } else if (game.gameOver) {
-      drawBanner('💀 Game Over 💀', 'Network compromised! Press R to restart and defend again');
-    } else if (game.wave === 1 && game.score === 0) {
+    // Draw banners and UI (unless fading)
+    if (!game.fadeOut) {
+      if (game.paused) {
+        drawBanner('Paused', 'Press P to resume');
+      } else if (game.gameOver) {
+        drawBanner('💀 Game Over 💀', 'Network compromised! Press R to restart and defend again');
+      } else if (game.wave === 1 && game.score === 0 && !game.bossDefeated && !game.victoryScreen && !game.fadeOut && !game.fadeComplete) {
+        drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Pause: P  |  Sound: S  |  Neutralize all threats!');
+      }
+    }
+    
+    // Draw fresh start banner after fade completes
+    if (game.fadeComplete && game.wave === 1 && game.score === 0) {
       drawBanner('Cyber Threat Detected!', 'Move: ← → or A D  |  Shoot: Space  |  Pause: P  |  Sound: S  |  Neutralize all threats!');
     }
 
-    // Draw notifications last so they appear above everything else
-    drawNotifications(game.notifications);
+    // Draw notifications (unless fading)
+    if (!game.fadeOut) {
+      drawNotifications(game.notifications);
+    }
+
+    // Draw fade overlay last (on top of everything)
+    if (game.fadeOut) {
+      drawFadeOverlay(now);
+    }
 
     requestAnimationFrame(frame);
   }
