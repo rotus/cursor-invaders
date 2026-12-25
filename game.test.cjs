@@ -50,6 +50,7 @@ function start(storage = new Map(), AudioContext) {
   }
   return {
     game: context.game,
+    setRandom(value) { context.Math = Object.assign(Object.create(Math), { random: () => value }); },
     ctx,
     lights,
     styles,
@@ -422,7 +423,8 @@ test('heavy shots trade speed and rate for damage, including rapid fire', () => 
   ]) {
     for (const rapid of [true, false]) {
       const { game, frame, key } = start();
-      if (weapon !== 'normal') game.player.powerUps.add(weapon);
+      if (weapon === 'powerlaser') key('l');
+      else if (weapon !== 'normal') game.player.powerUps.add(weapon);
       if (rapid) game.player.powerUps.add('rapidfire');
       key(' ');
       frame(10);
@@ -614,4 +616,33 @@ test('an overlapping dragon blocks shots aimed at a wildcard behind it', () => {
     assert.equal(game.wildcard.ship, ship);
     assert.equal(game.playerBullets.length, 0);
   }
+});
+
+test('Laser rerolls without stacking, spends one charge per beam and returns to Pulse', () => {
+  const { game, key, frame, lights, setRandom, blur } = start();
+  setRandom(0.999);
+  key('l');
+  key('d');
+  frame();
+  blur();
+  assert.equal(lights.powerlaser.lastElementChild.textContent, '10');
+  setRandom(0);
+  game.powerUps.push({ ...game.player, type: { key: 'powerlaser' }, vy: 0, pulseTime: 0 });
+  frame();
+  assert.equal(lights.powerlaser.lastElementChild.textContent, '3');
+  game.formation.fireIntervalMs = Infinity;
+  game.formation.speed = 0;
+  game.player.x = 10;
+  key(' ');
+  for (let remaining = 2; remaining >= 0; remaining--) {
+    frame(50);
+    assert.ok(game.laserBeam);
+    assert.equal(game.player.laserShots, remaining);
+    for (let i = 0; i < 11; i++) frame(50);
+    assert.equal(game.laserBeam, null);
+  }
+  assert.equal(lights.powerlaser.lit, false);
+  assert.ok(lights.normal.lit);
+  frame(50);
+  assert.equal(game.playerBullets[0].type, 'normal');
 });

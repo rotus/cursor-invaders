@@ -20,7 +20,7 @@ A modern, cybersecurity-themed Space Invaders game built with HTML5 Canvas and J
 - **⚡ Rapid Fire** - Increased shooting speed
 - **🔺 Triple Shot** - Three-bullet spread pattern
 - **✨ Star Burst** - Five-way shooting pattern
-- **🔥 Power Laser** - Double damage piercing beam
+- **🔥 Power Laser** - Piercing beam with 3–10 shots per pickup. The cockpit shows shots left.
 - **🏹 Piercing Shot** - Bullets pass through enemies
 - **💥 Explosive Rounds** - Area damage explosions
 - **🛡️ Energy Shield** - Absorbs enemy attacks

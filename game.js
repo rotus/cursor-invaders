@@ -1001,6 +1001,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       powerUps: new Set(), // Active power-ups
       shieldHits: 0, // Shield strength
       maxShieldHits: 3,
+      laserShots: 0,
       overdriveMs: 0,
       twinCooldownMs: 0,
     };
@@ -1532,6 +1533,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         const ms = key === 'overdrive' ? p.overdriveMs : game.ally?.timeRemaining;
         active = ms > 0;
         if (active) value = (Math.ceil(ms / 100) / 10).toFixed(1) + 's';
+      } else if (key === 'powerlaser' && active) {
+        value = String(p.laserShots);
       } else if (key === 'shield' && active) {
         value = (p.maxShieldHits - p.shieldHits) + '/' + p.maxShieldHits;
       } else if (weapon === 'powerlaser' && (key === 'tripleshot' || key === 'multishot')) {
@@ -1664,6 +1667,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   function equipWeapon(player, key) {
     for (const weapon of primaryWeapons) player.powerUps.delete(weapon);
+    player.laserShots = key === 'powerlaser' ? 3 + Math.floor(Math.random() * 8) : 0;
     player.powerUps.add(key);
   }
 
@@ -1672,6 +1676,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const center = p.x + p.w / 2;
     if (weapon === 'powerlaser') {
       game.laserBeam = createLaserBeam(center, p.y);
+      p.laserShots--;
+      if (p.laserShots === 0) p.powerUps.delete('powerlaser');
       return;
     }
 
@@ -1926,6 +1932,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         showNotification('✨ STAR BURST: 5-way shooting', '#FFD700');
         break;
       case 'powerlaser':
+        equipWeapon(p, 'powerlaser');
+        showNotification(`POWER LASER / ${p.laserShots} SHOTS`, powerUp.type.color);
+        break;
       case 'piercing':
       case 'explosive':
         equipWeapon(p, powerUp.type.key);
@@ -2056,6 +2065,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
           // Clear all power-ups when player dies
           if (game.lives <= 0) {
             p.powerUps.clear();
+            p.laserShots = 0;
             p.shieldHits = 0;
             game.ally = null; // Remove ally when player dies
             game.gameOver = true;
