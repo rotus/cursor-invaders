@@ -128,3 +128,17 @@ test('a full laser hit deals consistent boss damage across refresh rates', () =>
     assert.equal(health - game.boss.health, 72);
   }
 });
+
+test('a lethal laser wins even with an incoming final hit in the same frame', () => {
+  const { game, key, frame } = start();
+  key('l');
+  key('\\');
+  game.lives = 1;
+  game.boss.health = 1;
+  game.enemyBullets.push({ x: game.player.x, y: game.player.y, w: 4, h: 8, vy: 0 });
+  key(' ');
+  frame();
+  assert.equal(game.gameOver, false);
+  assert.equal(game.bossDefeated, true);
+  assert.equal(game.highScore, 5000);
+});

@@ -2242,6 +2242,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       }
     }
 
+    // Resolve a lethal boss hit before incoming fire in the same update.
+    if (game.boss?.health === 0) return;
+
     // Enemy bullets vs player and ally
     for (let i = game.enemyBullets.length - 1; i >= 0; i--) {
       const b = game.enemyBullets[i];
@@ -2362,6 +2365,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
             if (game.bossDefeated) audio.playBackgroundTrack2();
           }, 2000); // Wait 2 seconds into death animation before music change
         }
+        return;
       }
       
       // Check if boss reached player
