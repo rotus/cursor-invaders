@@ -47,14 +47,14 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   };
 
   const ENEMY_TYPES = [
-    { key: 'bot',        color: '#7CFFB2', secondaryColor: '#4DFFAA', score: 15, size: 18 },
-    { key: 'worm',       color: '#00FF88', secondaryColor: '#00CC66', score: 20, size: 20 },
-    { key: 'virus',      color: '#C05CFF', secondaryColor: '#9933CC', score: 30, size: 22 },
-    { key: 'malware',    color: '#FF3366', secondaryColor: '#CC1144', score: 35, size: 22 },
-    { key: 'trojan',     color: '#FFA34D', secondaryColor: '#FF8800', score: 40, size: 24 },
-    { key: 'ransomware', color: '#FF1133', secondaryColor: '#CC0022', score: 50, size: 26 },
-    { key: 'spyware',    color: '#6699FF', secondaryColor: '#3366CC', score: 45, size: 24 },
-    { key: 'rootkit',    color: '#9900FF', secondaryColor: '#6600CC', score: 60, size: 28 },
+    { key: 'bot',        color: '#7CFFB2', secondaryColor: '#4DFFAA', maxHealth: 1, score: 15, size: 18 },
+    { key: 'worm',       color: '#00FF88', secondaryColor: '#00CC66', maxHealth: 1, score: 20, size: 20 },
+    { key: 'virus',      color: '#C05CFF', secondaryColor: '#9933CC', maxHealth: 2, score: 30, size: 22 },
+    { key: 'malware',    color: '#FF3366', secondaryColor: '#CC1144', maxHealth: 3, score: 35, size: 22 },
+    { key: 'trojan',     color: '#FFA34D', secondaryColor: '#FF8800', maxHealth: 4, score: 40, size: 24 },
+    { key: 'ransomware', color: '#FF1133', secondaryColor: '#CC0022', maxHealth: 6, score: 50, size: 26 },
+    { key: 'spyware',    color: '#6699FF', secondaryColor: '#3366CC', maxHealth: 4, score: 45, size: 24 },
+    { key: 'rootkit',    color: '#9900FF', secondaryColor: '#6600CC', maxHealth: 6, score: 60, size: 28 },
   ];
 
   /** Power-Up System */
@@ -511,46 +511,28 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function drawBossHealthBar(boss) {
-    const barWidth = 300;
-    const barHeight = 12;
-    const barX = (WORLD.width - barWidth) / 2;
-    const barY = 78;
-
-    // Background
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(barX - 4, barY - 4, barWidth + 8, barHeight + 8);
-
-    // Health bar background
-    ctx.fillStyle = '#333';
-    ctx.fillRect(barX, barY, barWidth, barHeight);
-
-    // Health bar fill
-    const healthRatio = boss.health / boss.maxHealth;
-    const fillWidth = barWidth * healthRatio;
-    
-    if (boss.isRageMode) {
-      ctx.fillStyle = '#FF0000'; // Red in rage mode
-    } else if (healthRatio > 0.6) {
-      ctx.fillStyle = '#00FF00'; // Green
-    } else if (healthRatio > 0.3) {
-      ctx.fillStyle = '#FFFF00'; // Yellow
-    } else {
-      ctx.fillStyle = '#FF4500'; // Orange
-    }
-    
-    ctx.fillRect(barX, barY, fillWidth, barHeight);
-
-    // Boss name
-    ctx.fillStyle = '#FFF';
-    ctx.font = `12px ${ARCADE_FONT}`;
-    ctx.textAlign = 'center';
+    const ratio = boss.health / boss.maxHealth;
+    const color = ratio <= GAME_RULES.rageThreshold ? '#ff5269'
+      : ratio <= 0.5 ? '#ffcb53' : display.accent;
+    ctx.save();
+    ctx.fillStyle = display.panel;
+    ctx.fillRect(120, 59, 560, 31);
+    ctx.font = `10px ${ARCADE_FONT}`;
+    ctx.fillStyle = color;
     ctx.textBaseline = 'middle';
-    const bossName = boss.isRageMode ? '🔥 ENRAGED CYBER DRAGON 🔥' : '🐉 CYBER DRAGON BOSS';
-    ctx.fillText(bossName, WORLD.width / 2, barY - 12);
-
-    // Health text
-    ctx.font = `8px ${ARCADE_FONT}`;
-    ctx.fillText(`${boss.health}/${boss.maxHealth}`, WORLD.width / 2, barY + barHeight + 16);
+    ctx.textAlign = 'left';
+    ctx.fillText(boss.isRageMode ? 'DRAGON / RAGE' : 'CYBER DRAGON', 130, 75);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${boss.health}/${boss.maxHealth}`, 670, 75);
+    const segments = 25;
+    for (let i = 0; i < segments; i++) {
+      const x = 272 + i * 12;
+      ctx.fillStyle = color + '30';
+      ctx.fillRect(x, 69, 10, 11);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, 69, 10 * Math.max(0, Math.min(1, ratio * segments - i)), 11);
+    }
+    ctx.restore();
   }
 
   /** Dragon Death Animation & Victory System 🎉 */
@@ -1115,6 +1097,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const spec = shotTypes[type];
     return {
       ...spec, type, vx, vy: spec.vy * speedScale, life: 0,
+      hitEnemies: spec.piercing ? new Set() : null,
       x: centerX - spec.w / 2,
       y: muzzleY - (spec.vy < 0 ? spec.h : 0),
     };
@@ -1129,6 +1112,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       w: t.size,
       h: t.size,
       type: t,
+      health: t.maxHealth,
       alive: true,
       flashFrames: 0,
     };
@@ -1592,17 +1576,27 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const x = Math.round(e.x + (e.w - 9 * pixel) / 2);
     const y = Math.round(e.y + (e.h - 7 * pixel) / 2);
     const pulse = Math.sin(game.elapsedMs * 0.007 + e.x * 0.02);
-    ctx.fillStyle = e.type.color + '18';
+    const ratio = e.health / e.type.maxHealth;
+    const damageColor = ratio <= 1 / 3 ? '#ff6845' : '#ffda5c';
+    const color = ratio < 1 ? damageColor : e.type.color;
+    ctx.fillStyle = color + '18';
     ctx.fillRect(e.x, e.y, e.w, e.h);
     for (let row = 0; row < rows.length; row++) {
-      ctx.fillStyle = row === 0 ? '#ecffff' : row < 5 ? e.type.color : e.type.secondaryColor;
+      ctx.fillStyle = row >= 5 && ratio === 1 ? e.type.secondaryColor : color;
+      if (row === 0 || e.flashFrames > 0) ctx.fillStyle = '#ecffff';
       for (let col = 0; col < 9; col++) {
         if (rows[row] & (1 << (8 - col))) {
           ctx.fillRect(x + col * pixel, y + row * pixel, pixel, pixel);
         }
       }
     }
-    ctx.fillStyle = e.type.color;
+    if (ratio < 1) {
+      ctx.fillStyle = '#394655';
+      ctx.fillRect(x, y - 4, 9 * pixel, 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y - 4, Math.ceil(9 * pixel * ratio), 2);
+    }
+    ctx.fillStyle = color;
     ctx.fillRect(x + 3 * pixel, y + 7 * pixel + 1, 3 * pixel, 1.5 + pulse);
   }
 
@@ -1688,7 +1682,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const dx = f.direction * f.speed * speedBoost * delta;
 
     if (!f.stepDownPending) {
-      for (const e of alive) e.x += dx;
+      for (const e of alive) {
+        e.x += dx;
+        if (e.flashFrames > 0) e.flashFrames -= delta * 60;
+      }
     }
 
     if (minX + dx <= leftBound || maxX + dx >= rightBound) {
@@ -1849,24 +1846,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (!enemy.alive || laser.hitEnemies.has(enemy)) continue;
       
       if (rectsOverlap(beam, enemy)) {
-        // Enemy hit by laser!
-        enemy.alive = false;
-        enemy.flashFrames = GAME_RULES.framesForFlash;
-        game.score += enemy.type.score;
-        laser.hitEnemies.add(enemy); // Prevent multiple hits
-        
-        // Create explosion
-        const explosionX = enemy.x + enemy.w / 2;
-        const explosionY = enemy.y + enemy.h / 2;
-        game.explosions.push(createExplosion(explosionX, explosionY, enemy.type.color));
-        
-        audio.playEnemyDestroySound();
-        checkRowClear(enemy);
-        
-        // Random power-up drop
-        if (Math.random() < GAME_RULES.powerUpDropChance) {
-          game.powerUps.push(createPowerUpDrop(enemy.x + enemy.w/2 - 12, enemy.y + enemy.h/2 - 12));
-        }
+        laser.hitEnemies.add(enemy);
+        damageEnemy(enemy, laserSpec.damage);
       }
     }
   }
@@ -1948,6 +1929,26 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Collisions */
+  function damageEnemy(enemy, damage, splash = false) {
+    enemy.health = Math.max(0, enemy.health - damage);
+    if (enemy.health > 0) {
+      enemy.flashFrames = GAME_RULES.framesForFlash;
+      return;
+    }
+
+    enemy.alive = false;
+    game.score += enemy.type.score * (splash ? 0.5 : 1);
+    const x = enemy.x + enemy.w / 2;
+    const y = enemy.y + enemy.h / 2;
+    game.explosions.push(createExplosion(x, y, enemy.type.color));
+    checkRowClear(enemy);
+    if (splash) return;
+    audio.playEnemyDestroySound();
+    if (Math.random() < GAME_RULES.powerUpDropChance) {
+      game.powerUps.push(createPowerUpDrop(x - 12, y - 12));
+    }
+  }
+
   function applySplashDamage(x, y) {
     const ship = game.wildcard.ship;
     if (ship && Math.hypot(ship.x + ship.w / 2 - x, ship.y + ship.h / 2 - y) < 50) {
@@ -1958,9 +1959,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const cx = enemy.x + enemy.w / 2;
       const cy = enemy.y + enemy.h / 2;
       if (Math.hypot(cx - x, cy - y) >= 50) continue;
-      enemy.alive = false;
-      game.score += enemy.type.score * 0.5;
-      game.explosions.push(createExplosion(cx, cy, enemy.type.color));
+      damageEnemy(enemy, shotTypes.explosive.damage / 2, true);
     }
   }
 
@@ -1990,26 +1989,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
           hitWildcard(b);
           if (b.explosive) applySplashDamage(ship.x + ship.w / 2, ship.y + ship.h / 2);
         } else {
-          e.alive = false;
-          e.flashFrames = GAME_RULES.framesForFlash;
-          game.score += e.type.score;
-          
-          // Create explosion and play sound
-          const explosionX = e.x + e.w / 2;
-          const explosionY = e.y + e.h / 2;
-          game.explosions.push(createExplosion(explosionX, explosionY, e.type.color));
-          
-          if (b.explosive) applySplashDamage(explosionX, explosionY);
-
-          audio.playEnemyDestroySound();
-          
-          // Check for row clear after destroying enemy
-          checkRowClear(e);
-          
-          // Random power-up drop
-          if (Math.random() < GAME_RULES.powerUpDropChance) {
-            game.powerUps.push(createPowerUpDrop(e.x + e.w/2 - 12, e.y + e.h/2 - 12));
-          }
+          if (b.hitEnemies?.has(e)) continue;
+          b.hitEnemies?.add(e);
+          damageEnemy(e, b.damage);
+          if (b.explosive) applySplashDamage(e.x + e.w / 2, e.y + e.h / 2);
         }
         if (!b.piercing) {
           game.playerBullets.splice(i, 1);

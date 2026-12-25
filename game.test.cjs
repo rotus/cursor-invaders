@@ -283,7 +283,7 @@ test('an upward shot hits the closer formation enemy before a wildcard', () => {
   frame();
   const ship = game.wildcard.ship;
   ship.x = 48;
-  game.playerBullets.push({ x: 72, y: 117, w: 4, h: 12, vy: 0 });
+  game.playerBullets.push({ x: 72, y: 117, w: 4, h: 12, vy: 0, damage: 2 });
   frame();
   assert.equal(game.wildcard.ship, ship);
   assert.equal(game.formation.enemies.find(e => e.y > ship.y).alive, false);
@@ -527,4 +527,43 @@ test('an active wildcard and its missiles carry through regular and boss transit
     assert.equal(game.wildcard.ship, null);
     assert.equal(game.wildcard.passesLeft, 2);
   }
+});
+
+test('Pulse chips armor and only a kill awards points', () => {
+  const { game, key, frame, blur } = start();
+  const target = game.formation.enemies.find(e => e.type.key === 'malware');
+  game.formation.speed = 0;
+  game.player.x = target.x + target.w / 2 - game.player.w / 2;
+  key(' ');
+  frame();
+  blur();
+  for (let i = 0; i < 12; i++) frame(50);
+  assert.equal(target.health, 1);
+  assert.ok(target.alive);
+  assert.equal(game.score, 0);
+  key(' ');
+  frame();
+  blur();
+  for (let i = 0; i < 12; i++) frame(50);
+  assert.equal(target.alive, false);
+  assert.equal(game.score, target.type.score);
+});
+
+test('one piercing shot damages each armored target only once across frames', () => {
+  const { game, key, frame, blur } = start();
+  game.wave = 4;
+  for (const enemy of game.formation.enemies) enemy.alive = false;
+  key('d');
+  frame();
+  blur();
+  game.formation.speed = 0;
+  const target = game.formation.enemies.find(e => e.type.key === 'ransomware');
+  game.player.x = target.x + target.w / 2 - game.player.w / 2;
+  game.player.powerUps.add('piercing');
+  key(' ');
+  frame();
+  blur();
+  for (let i = 0; i < 35; i++) frame(16);
+  assert.equal(target.health, 1);
+  assert.ok(target.alive);
 });
