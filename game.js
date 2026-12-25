@@ -858,7 +858,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.fadeStartTime = 0;
     game.elapsedMs = 0;
     
-    pressedKeys.clear();
+    input.clear();
     audio.stopBackgroundMusic();
     console.log("✅ Fresh game initialization complete!");
   }
@@ -1209,7 +1209,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   };
 
   const audio = createGameAudio(game);
-  const pressedKeys = bindGameInput(handleCommand, audio.unlock);
+  const input = bindGameInput(handleCommand, audio.unlock);
 
   /** UI drawing */
   const heart = [0b0110110, 0b1111111, 0b1111111, 0b0111110, 0b0011100, 0b0001000];
@@ -1595,7 +1595,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Input -> Player updates */
-  function updatePlayer(delta) {
+  function updatePlayer(delta, pressedKeys) {
     const p = game.player;
     let move = 0;
     if (pressedKeys.has('arrowleft') || pressedKeys.has('a')) move -= 1;
@@ -2225,6 +2225,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   function handleCommand(key) {
     if (key === 'p' && !game.gameOver && !game.bossDefeated) {
       game.paused = !game.paused;
+      input.discardTaps();
       audio.syncOutput();
     }
     if (key === 'r') restartGame();
@@ -2319,6 +2320,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const deltaMs = now - lastTs;
     const delta = Math.min(50, deltaMs) / 1000;
     lastTs = now;
+    const pressedKeys = input.readFrame();
 
     if (!game.gameplayStarted && !game.paused && pressedKeys.size) {
       game.gameplayStarted = true;
@@ -2338,7 +2340,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     
     if (game.gameplayStarted && !game.paused && !game.gameOver && !game.bossDefeated) {
       game.elapsedMs += delta * 1000;
-      updatePlayer(delta);
+      updatePlayer(delta, pressedKeys);
       updateFormation(delta, game.elapsedMs);
       updateWildcard(delta);
       updateBullets(delta);

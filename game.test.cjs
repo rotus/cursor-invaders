@@ -54,6 +54,7 @@ function start(storage = new Map(), AudioContext) {
     styles,
     musicInterval: () => intervalMs,
     key: (key, repeat = false) => listeners.keydown({ key, repeat, preventDefault: noop }),
+    release: key => listeners.keyup({ key }),
     blur: listeners.blur,
     frame(ms = 16) {
       now += ms;
@@ -467,4 +468,34 @@ test('laser clips formation wings on both sides but misses outside the beam', ()
   assert.equal(left.alive, false);
   assert.equal(right.alive, false);
   assert.equal(outside.alive, true);
+});
+
+test('between-frame taps last one frame and clear on pause, blur and restart', () => {
+  const { game, frame, key, release, blur } = start();
+  function tap(control) {
+    key(control);
+    release(control);
+  }
+  tap(' ');
+  blur();
+  frame();
+  assert.equal(game.gameplayStarted, false);
+  key('p');
+  tap(' ');
+  key('p');
+  frame();
+  assert.equal(game.gameplayStarted, false);
+  tap(' ');
+  key('r');
+  frame();
+  assert.equal(game.gameplayStarted, false);
+  const x = game.player.x;
+  tap('d');
+  tap(' ');
+  frame();
+  assert.ok(game.player.x > x);
+  const moved = game.player.x;
+  for (let i = 0; i < 15; i++) frame();
+  assert.equal(game.player.x, moved);
+  assert.equal(game.playerBullets.length, 1);
 });
