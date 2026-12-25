@@ -374,7 +374,7 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
       frame();
       assert.equal(game.playerBullets.filter(b => b.type === 'plasma').length, 2);
       const spread = game.playerBullets.filter(b => b.piercing);
-      assert.equal(spread.length, 5);
+      assert.equal(spread.length, 1);
       for (const b of spread) assert.ok(Math.abs(Math.hypot(b.vx, b.vy) - 480) < 0.001);
       key('p');
       frame();
@@ -448,7 +448,7 @@ test('heavy shots trade speed and rate for damage, including rapid fire', () => 
         release(' ');
       }
       frame(10);
-      assert.equal(game.player.cooldownMs, rapid ? cooldown / 2 : cooldown);
+      assert.equal(game.player.cooldownMs, rapid && weapon === 'normal' ? cooldown / 2 : cooldown);
       if (weapon === 'powerlaser') {
         assert.equal(game.laserBeam.width, 20);
         assert.equal(game.playerBullets.length, 0);
@@ -854,4 +854,23 @@ test('background mute preserves ready state and manual sound settings', () => {
   hide(false);
   key('p');
   assert.equal(master.value, 0);
+});
+
+test('Pulse modes replace each other and stay inactive with heavy weapons', () => {
+  for (const weapon of ['normal', 'piercing', 'explosive']) {
+    const { game, key, frame, lights } = start();
+    if (weapon !== 'normal') game.player.powerUps.add(weapon);
+    key('d');
+    for (const mode of ['rapidfire', 'tripleshot', 'multishot']) {
+      game.powerUps.push({ ...game.player, type: { key: mode }, vy: 0, pulseTime: 0 });
+      frame();
+      assert.equal(lights[mode].lit, weapon === 'normal');
+    }
+    assert.equal(lights.rapidfire.lit, false);
+    assert.equal(lights.tripleshot.lit, false);
+    key(' ');
+    frame();
+    assert.equal(game.playerBullets.length, weapon === 'normal' ? 5 : 1);
+    assert.equal(game.player.cooldownMs, { normal: 180, piercing: 320, explosive: 520 }[weapon]);
+  }
 });

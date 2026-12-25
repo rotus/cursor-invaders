@@ -1359,7 +1359,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       ctx.fill();
       ctx.restore();
     }
-    drawFighter(p, p.powerUps.has('rapidfire') ? '#ceff67' : '#50f7bb');
+    drawFighter(p, pulseMode(p) === 'rapidfire' ? '#ceff67' : '#50f7bb');
   }
 
   function drawBullet(b) {
@@ -1564,8 +1564,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         value = String(p.laserShots);
       } else if (key === 'shield' && active) {
         value = (p.maxShieldHits - p.shieldHits) + '/' + p.maxShieldHits;
-      } else if (weapon === 'powerlaser' && (key === 'tripleshot' || key === 'multishot')) {
-        active = false;
+      } else if (fireModes.includes(key)) {
+        active = pulseMode(p) === key;
       }
 
       const status = active && !offline ? value || 'ON' : 'OFF';
@@ -1686,7 +1686,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (fire && p.cooldownMs <= 0) {
       const spec = weapon === 'powerlaser' ? laserSpec : shotTypes[weapon];
       shootPlayerBullets(weapon);
-      p.cooldownMs += spec.cooldownMs * (p.powerUps.has('rapidfire') ? 0.5 : 1);
+      p.cooldownMs += spec.cooldownMs * (pulseMode(p) === 'rapidfire' ? 0.5 : 1);
       audio.playShootSound();
     }
 
@@ -1695,6 +1695,13 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   const primaryWeapons = ['powerlaser', 'piercing', 'explosive'];
+
+  const fireModes = ['rapidfire', 'tripleshot', 'multishot'];
+
+  function pulseMode(player) {
+    if (currentWeapon(player) !== 'normal') return null;
+    return fireModes.find(mode => player.powerUps.has(mode));
+  }
 
   function currentWeapon(player) {
     return primaryWeapons.find(key => player.powerUps.has(key)) ?? 'normal';
@@ -1717,7 +1724,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       return;
     }
 
-    const spread = p.powerUps.has('multishot') ? 2 : p.powerUps.has('tripleshot') ? 1 : 0;
+    const mode = pulseMode(p);
+    const spread = mode === 'multishot' ? 2 : mode === 'tripleshot' ? 1 : 0;
     const angleStep = spread === 2 ? 0.21 : 0.12;
     for (let i = -spread; i <= spread; i++) {
       const angle = i * angleStep;
@@ -2006,20 +2014,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         showNotification('💨 SPEED: 50% faster movement', '#32CD32');
         break;
       case 'rapidfire':
-        p.powerUps.add('rapidfire');
-        showNotification('⚡ RAPID FIRE: Shoots 2x faster', '#FFFF00');
-        break;
       case 'tripleshot':
-        // Replace multishot if active
-        p.powerUps.delete('multishot');
-        p.powerUps.add('tripleshot');
-        showNotification('🔺 TRIPLE SHOT: 3 bullets spread', '#00FFFF');
-        break;
       case 'multishot':
-        // Replace tripleshot if active
-        p.powerUps.delete('tripleshot');
-        p.powerUps.add('multishot');
-        showNotification('✨ STAR BURST: 5-way shooting', '#FFD700');
+        for (const mode of fireModes) p.powerUps.delete(mode);
+        p.powerUps.add(powerUp.type.key);
         break;
       case 'powerlaser':
         equipWeapon(p, 'powerlaser');

@@ -17,8 +17,10 @@ A modern, cybersecurity-themed Space Invaders game built with HTML5 Canvas and J
 - **⚙️ Rootkits** - Deep system infiltrators with matrix backgrounds
 
 ### ⚔️ **Strategic Power-Up System**
-- **⚡ Rapid Fire** - Increased shooting speed
-- **🔺 Triple Shot** - Three-bullet spread pattern
+Pulse uses one fire mode at a time. Rapid Fire, Triple Shot and Star Burst replace one another and stay inactive while a special weapon is equipped.
+
+- **⚡ Rapid Fire** - Double Pulse firing rate
+- **🔺 Triple Shot** - Three-way Pulse spread
 - **✨ Star Burst** - Five-way shooting pattern
 - **🔥 Power Laser** - Piercing beam with 3–10 shots per pickup. Hold Space to charge for up to one second, then release to fire. The cockpit shows shots left.
 - **🏹 Piercing Shot** - Bullets pass through enemies
