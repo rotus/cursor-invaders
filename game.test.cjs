@@ -315,7 +315,9 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
     const drop = game.powerUps[0];
     assert.ok(['emp', 'overdrive'].includes(drop.type.key));
     drop.type = { ...drop.type, key: pickup };
-    drop.x = game.player.x;
+    assert.equal(drop.w, 34);
+    // Catch just three pixels on opposite sides of the visible badge.
+    game.player.x = pickup === 'emp' ? drop.x + 3 - game.player.w : drop.x + 31;
     drop.y = game.player.y;
     game.player.shieldHits = 2;
     game.enemyBullets.push({ x: 40, y: 300, vy: 100, w: 4, h: 8 });

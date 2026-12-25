@@ -162,11 +162,11 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     { key: 'overdrive', label: 'OD', color: '#ffca52' },
   ];
 
-  function createPowerUpDrop(x, y, type = getRandomPowerUp()) {
+  function createPowerUpDrop(x, y, type = getRandomPowerUp(), width = 24) {
     return {
       x: x,
       y: y,
-      w: 24,
+      w: width,
       h: 24,
       type: type,
       vy: GAME_RULES.powerUpFallSpeed,
@@ -333,8 +333,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.wildcard.ship = null;
     game.score += points;
     const drop = wildcardDrops[Math.floor(Math.random() * wildcardDrops.length)];
-    const x = Math.max(12, Math.min(WORLD.width - 36, ship.x + ship.w / 2 - 12));
-    game.powerUps.push(createPowerUpDrop(x, ship.y, drop));
+    const width = 34;
+    const x = Math.max(7, Math.min(WORLD.width - width - 7, ship.x + (ship.w - width) / 2));
+    game.powerUps.push(createPowerUpDrop(x, ship.y, drop, width));
     game.explosions.push(createExplosion(ship.x + ship.w / 2, ship.y + ship.h / 2, '#ffae36'));
     audio.playEnemyDestroySound();
     return true;
@@ -1254,12 +1255,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       ctx.save();
       ctx.shadowColor = p.type.color;
       ctx.shadowBlur = 9 + 4 * Math.sin(p.pulseTime * 0.15);
-      drawRoundedRect(p.x - 5, p.y, 34, 24, 4, '#10142a', p.type.color);
+      drawRoundedRect(p.x, p.y, p.w, p.h, 4, '#10142a', p.type.color);
       ctx.fillStyle = p.type.color;
       ctx.font = `9px ${ARCADE_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.type.label, p.x + 12, p.y + 13);
+      ctx.fillText(p.type.label, p.x + p.w / 2, p.y + 13);
       ctx.restore();
       return;
     }
