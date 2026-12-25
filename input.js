@@ -1,4 +1,4 @@
-function bindGameInput(onCommand, unlockAudio) {
+function bindGameInput(onCommand, unlockAudio, onFocusChange) {
   const held = new Set();
   const pending = new Set();
   let fireReleased = false;
@@ -28,7 +28,16 @@ function bindGameInput(onCommand, unlockAudio) {
     const key = event.key.toLowerCase();
     if (held.delete(key) && key === ' ') fireReleased = true;
   });
-  window.addEventListener('blur', clear);
+  function syncFocus() {
+    const active = !document.hidden && document.hasFocus();
+    if (!active) clear();
+    onFocusChange(active);
+  }
+
+  window.addEventListener('blur', syncFocus);
+  window.addEventListener('focus', syncFocus);
+  document.addEventListener('visibilitychange', syncFocus);
+  syncFocus();
   window.addEventListener('pointerdown', unlockAudio);
   return {
     clear,

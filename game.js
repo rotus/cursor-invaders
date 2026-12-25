@@ -1192,6 +1192,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     wildcard: createWildcardSchedule(),
     lastEnemyFireMs: 0,
     paused: false,
+    backgrounded: false,
     gameOver: false,
     soundEnabled: true, // Sound toggle state
     musicDisabled: false, // Background music toggle (separate from sound effects)
@@ -1208,7 +1209,14 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   };
 
   const audio = createGameAudio(game);
-  const input = bindGameInput(handleCommand, audio.unlock);
+  const input = bindGameInput(handleCommand, audio.unlock, active => {
+    game.backgrounded = !active;
+    if (!active && game.gameplayStarted && !game.gameOver && !game.bossDefeated) {
+      game.paused = true;
+      game.player.laserChargeMs = 0;
+    }
+    audio.syncOutput();
+  });
 
   /** UI drawing */
   const heart = [0b0110110, 0b1111111, 0b1111111, 0b0111110, 0b0011100, 0b0001000];
@@ -1258,7 +1266,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
 
     label(601, 'SOUND');
-    const audible = game.soundEnabled && !game.paused;
+    const audible = game.soundEnabled && !game.paused && !game.backgrounded;
     ctx.fillStyle = audible ? display.accent : '#97a0aa';
     ctx.font = `11px ${ARCADE_FONT}`;
     ctx.fillText(audible ? 'ON' : 'OFF', 613, 38);

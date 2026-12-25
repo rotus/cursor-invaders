@@ -46,7 +46,7 @@ A modern, cybersecurity-themed Space Invaders game built with HTML5 Canvas and J
 ### 🎮 **Controls**
 - **Movement:** `←→` Arrow Keys or `A/D`
 - **Shoot:** `Space`
-- **Pause:** `P`
+- **Pause:** `P`. Switching tabs or leaving the browser window pauses play and mutes audio. Press `P` to resume when you return.
 - **Restart:** `R`
 
 ### 🏆 **Objectives**

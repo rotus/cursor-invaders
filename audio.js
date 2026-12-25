@@ -4,7 +4,7 @@ function createGameAudio(game) {
 
   function syncOutput() {
     if (!output) return;
-    output.gain.value = game.paused || !game.soundEnabled ? 0 : 1;
+    output.gain.value = game.paused || game.backgrounded || !game.soundEnabled ? 0 : 1;
   }
 
   function unlock() {
@@ -20,7 +20,7 @@ function createGameAudio(game) {
   }
 
   function createSound(frequency, duration, type = 'sine', volume = 0.1) {
-    if (!audioContext || game.paused || !game.soundEnabled) return;
+    if (!audioContext || game.paused || game.backgrounded || !game.soundEnabled) return;
 
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();

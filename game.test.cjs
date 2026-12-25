@@ -5,6 +5,7 @@ const vm = require('node:vm');
 
 function start(storage = new Map(), AudioContext) {
   let now = 0;
+  let focused = true;
   let nextFrame;
   let intervalMs;
   const listeners = {};
@@ -31,6 +32,9 @@ function start(storage = new Map(), AudioContext) {
   }));
   const context = vm.createContext({
     document: {
+      hidden: false,
+      hasFocus: () => focused,
+      addEventListener: (event, fn) => { listeners[event] = fn; },
       body: { dataset: {} },
       querySelectorAll: selector => selector === '[data-system]' ? Object.values(lights) : styles,
       getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }),
@@ -57,7 +61,12 @@ function start(storage = new Map(), AudioContext) {
     musicInterval: () => intervalMs,
     key: (key, repeat = false) => listeners.keydown({ key, repeat, preventDefault: noop }),
     release: key => listeners.keyup({ key }),
-    blur: listeners.blur,
+    blur() { focused = false; listeners.blur(); },
+    focus() { focused = true; listeners.focus(); },
+    hide(hidden) {
+      context.document.hidden = hidden;
+      listeners.visibilitychange();
+    },
     frame(ms = 16) {
       now += ms;
       nextFrame(now);
@@ -66,7 +75,7 @@ function start(storage = new Map(), AudioContext) {
 }
 
 test('wait for input, ignore pause repeats, clear held keys on blur and restart', () => {
-  const { game, frame, key, blur } = start();
+  const { game, frame, key, blur, focus } = start();
   const x = game.player.x;
   key('s');
   frame(30000);
@@ -81,6 +90,7 @@ test('wait for input, ignore pause repeats, clear held keys on blur and restart'
   frame();
   assert.equal(game.paused, true);
   blur();
+  focus();
   key('p');
   frame();
   assert.equal(game.player.x, moved);
@@ -194,10 +204,10 @@ test('unmute restores tracks chosen before and during mute', () => {
 });
 
 test('wildcard crosses twice at most, pauses, and resets with each wave', () => {
-  const { game, key, frame, blur } = start();
+  const { game, key, frame, release } = start();
   key('d');
   frame();
-  blur();
+  release('d');
   const passes = game.wildcard;
   game.formation.fireIntervalMs = Infinity;
   for (let i = 0; i < 150 && !passes.ship; i++) frame(50);
@@ -231,11 +241,11 @@ test('wildcard crosses twice at most, pauses, and resets with each wave', () => 
 });
 
 test('missiles steer gradually and commit near the player', () => {
-  const { game, frame, key, blur } = start();
+  const { game, frame, key, release } = start();
   game.wildcard.delay = 0;
   key('d');
   frame(50);
-  blur();
+  release('d');
   for (let i = 0; i < 29; i++) frame(50);
   const missile = game.enemyBullets.find(b => b.type === 'missile');
   assert.ok(missile);
@@ -333,11 +343,11 @@ test('each regular wave increases movement, firing rate and shot speed', () => {
 
 test('wildcard drops restore shields or fire twins alongside primary weapons', () => {
   for (const pickup of ['emp', 'overdrive']) {
-    const { game, frame, key, blur } = start();
+    const { game, frame, key, release } = start();
     game.wildcard.delay = 0;
     key('d');
     frame();
-    blur();
+    release('d');
     game.wildcard.ship.x = 450;
     game.playerBullets.push({ x: 474, y: 110, w: 4, h: 4, vy: 0 });
     frame();
@@ -370,7 +380,7 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
       frame();
       assert.equal(game.player.overdriveMs, 7984);
       key('p');
-      blur();
+      release(' ');
       game.lives = 20;
       for (let i = 0; i < 160; i++) frame(50);
       assert.equal(game.player.overdriveMs, 0);
@@ -486,13 +496,14 @@ test('laser clips formation wings on both sides but misses outside the beam', ()
 });
 
 test('between-frame taps last one frame and clear on pause, blur and restart', () => {
-  const { game, frame, key, release, blur } = start();
+  const { game, frame, key, release, blur, focus } = start();
   function tap(control) {
     key(control);
     release(control);
   }
   tap(' ');
   blur();
+  focus();
   frame();
   assert.equal(game.gameplayStarted, false);
   key('p');
@@ -517,12 +528,12 @@ test('between-frame taps last one frame and clear on pause, blur and restart', (
 
 test('an active wildcard and its missiles carry through regular and boss transitions', () => {
   for (const wave of [1, 19]) {
-    const { game, frame, key, blur } = start();
+    const { game, frame, key, release } = start();
     game.wave = wave;
     game.wildcard.delay = 0;
     key('d');
     frame();
-    blur();
+    release('d');
     const ship = game.wildcard.ship;
     ship.x = 300;
     ship.fireIn = 0;
@@ -545,39 +556,39 @@ test('an active wildcard and its missiles carry through regular and boss transit
 });
 
 test('Pulse chips armor and only a kill awards points', () => {
-  const { game, key, frame, blur } = start();
+  const { game, key, frame, release } = start();
   const target = game.formation.enemies.find(e => e.type.key === 'malware');
   game.formation.speed = 0;
   game.player.x = target.x + target.w / 2 - game.player.w / 2;
   key(' ');
   frame();
-  blur();
+  release(' ');
   for (let i = 0; i < 12; i++) frame(50);
   assert.equal(target.health, 1);
   assert.ok(target.alive);
   assert.equal(game.score, 0);
   key(' ');
   frame();
-  blur();
+  release(' ');
   for (let i = 0; i < 12; i++) frame(50);
   assert.equal(target.alive, false);
   assert.equal(game.score, target.type.score);
 });
 
 test('one piercing shot damages each armored target only once across frames', () => {
-  const { game, key, frame, blur } = start();
+  const { game, key, frame, release } = start();
   game.wave = 4;
   for (const enemy of game.formation.enemies) enemy.alive = false;
   key('d');
   frame();
-  blur();
+  release('d');
   game.formation.speed = 0;
   const target = game.formation.enemies.find(e => e.type.key === 'ransomware');
   game.player.x = target.x + target.w / 2 - game.player.w / 2;
   game.player.powerUps.add('piercing');
   key(' ');
   frame();
-  blur();
+  release(' ');
   for (let i = 0; i < 35; i++) frame(16);
   assert.equal(target.health, 1);
   assert.ok(target.alive);
@@ -631,12 +642,12 @@ test('an overlapping dragon blocks shots aimed at a wildcard behind it', () => {
 });
 
 test('Laser rerolls without stacking, spends one charge per beam and returns to Pulse', () => {
-  const { game, release, key, frame, lights, setRandom, blur } = start();
+  const { game, release, key, frame, lights, setRandom } = start();
   setRandom(0.999);
   key('l');
   key('d');
   frame();
-  blur();
+  release('d');
   assert.equal(lights.powerlaser.lastElementChild.textContent, '10');
   setRandom(0);
   game.powerUps.push({ ...game.player, type: { key: 'powerlaser' }, vy: 0, pulseTime: 0 });
@@ -663,7 +674,7 @@ test('Laser rerolls without stacking, spends one charge per beam and returns to 
 
 test('a wildcard mystery badge reveals its blast only on collection and keeps Laser ammo', () => {
   for (const supernova of [false, true]) {
-    const { game, key, frame, ctx, setRandom, blur, lights } = start();
+    const { game, key, frame, ctx, setRandom, release, lights } = start();
     const text = [];
     ctx.fillText = label => text.push(label);
     setRandom(0.5);
@@ -671,7 +682,7 @@ test('a wildcard mystery badge reveals its blast only on collection and keeps La
     key('l');
     key('d');
     frame();
-    blur();
+    release('d');
     const ship = game.wildcard.ship;
     ship.x = 450;
     game.playerBullets.push({ x: 474, y: 110, w: 4, h: 4, vy: 0 });
@@ -764,7 +775,7 @@ test('grenade auto-targets the nearest of two enemies and reports kills across w
 
 test('Laser holds at full charge until release, scales damage and cancels on blur', () => {
   for (const [frames, damage, width] of [[0, 2, 6], [10, 7, 13], [30, 12, 20]]) {
-    const { game, frame, key, release, blur } = start();
+    const { game, frame, key, release, blur, focus } = start();
     key('l');
     const ammo = game.player.laserShots;
     key(' ');
@@ -774,6 +785,8 @@ test('Laser holds at full charge until release, scales damage and cancels on blu
     assert.equal(game.player.laserChargeMs, 50);
     key('p');
     blur();
+    focus();
+    key('p');
     frame();
     assert.equal(game.player.laserChargeMs, 0);
     key(' ');
@@ -787,4 +800,58 @@ test('Laser holds at full charge until release, scales damage and cancels on blu
     assert.equal(game.player.laserShots, ammo - 1);
     assert.equal(game.player.laserChargeMs, 0);
   }
+});
+
+test('tab hiding and window blur immediately mute and pause until explicit resume', () => {
+  for (const event of ['hide', 'blur']) {
+    const master = {};
+    class AudioContext {
+      createGain() { return { gain: master, connect() {} }; }
+    }
+    const { game, key, frame, hide, blur, focus } = start(undefined, AudioContext);
+    key('d');
+    frame();
+    const elapsed = game.elapsedMs;
+    const x = game.player.x;
+    assert.equal(master.value, 1);
+    if (event === 'hide') hide(true);
+    else blur();
+    assert.ok(game.paused);
+    assert.equal(master.value, 0);
+    blur();
+    hide(true);
+    frame(10000);
+    hide(false);
+    focus();
+    frame();
+    assert.equal(master.value, 0);
+    assert.equal(game.elapsedMs, elapsed);
+    key('p');
+    frame();
+    assert.equal(master.value, 1);
+    assert.ok(game.elapsedMs > elapsed);
+    assert.equal(game.player.x, x);
+  }
+});
+
+test('background mute preserves ready state and manual sound settings', () => {
+  const master = {};
+  class AudioContext {
+    createGain() { return { gain: master, connect() {} }; }
+  }
+  const { game, key, frame, hide } = start(undefined, AudioContext);
+  key('a');
+  hide(true);
+  assert.equal(master.value, 0);
+  hide(false);
+  frame();
+  assert.equal(game.gameplayStarted, false);
+  assert.equal(game.paused, false);
+  key('s');
+  key('d');
+  frame();
+  hide(true);
+  hide(false);
+  key('p');
+  assert.equal(master.value, 0);
 });
