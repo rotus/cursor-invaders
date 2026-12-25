@@ -1,7 +1,9 @@
 function bindGameInput(onCommand, unlockAudio) {
   const held = new Set();
   const pending = new Set();
+  let fireReleased = false;
   function clear() {
+    fireReleased = false;
     held.clear();
     pending.clear();
   }
@@ -22,18 +24,23 @@ function bindGameInput(onCommand, unlockAudio) {
       onCommand(key);
     }
   });
-  window.addEventListener('keyup', event => held.delete(event.key.toLowerCase()));
+  window.addEventListener('keyup', event => {
+    const key = event.key.toLowerCase();
+    if (held.delete(key) && key === ' ') fireReleased = true;
+  });
   window.addEventListener('blur', clear);
   window.addEventListener('pointerdown', unlockAudio);
   return {
     clear,
-    discardTaps() { pending.clear(); },
+    fireHeld() { return held.has(' '); },
+    discardTaps() { pending.clear(); fireReleased = false; },
     readFrame() {
       // A key may have been released before the next animation frame.
-      if (!pending.size) return held;
-      const keys = new Set([...held, ...pending]);
+      const keys = pending.size ? new Set([...held, ...pending]) : held;
+      const frame = { keys, fireReleased };
+      fireReleased = false;
       pending.clear();
-      return keys;
+      return frame;
     },
   };
 }

@@ -1003,6 +1003,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       shieldHits: 0, // Shield strength
       maxShieldHits: 3,
       laserShots: 0,
+      laserChargeMs: 0,
       blast: null,
       overdriveMs: 0,
       twinCooldownMs: 0,
@@ -1094,7 +1095,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     missile:   { w: 8, h: 16, vy: 175, color: '#ff4757' },
   };
 
-  const laserSpec = { width: 20, duration: 150, damage: 12, cooldownMs: 600 };
+  const laserSpec = { width: 20, duration: 150, damage: 12, cooldownMs: 600, chargeMs: 1000 };
 
   function createShot(type, centerX, muzzleY, vx = 0, speedScale = 1) {
     const spec = shotTypes[type];
@@ -1336,6 +1337,20 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   function drawPlayer() {
     const p = game.player;
+    if (p.laserChargeMs > 0 && !game.gameOver && !game.bossDefeated) {
+      const charge = p.laserChargeMs / laserSpec.chargeMs;
+      ctx.save();
+      ctx.fillStyle = '#14213b';
+      ctx.fillRect(p.x - 2, p.y - 30, p.w + 4, 8);
+      ctx.fillStyle = p.cooldownMs > 0 ? '#9aa7ba' : charge === 1 ? '#fff891' : '#ff734d';
+      ctx.fillRect(p.x, p.y - 28, p.w * charge, 4);
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(p.x + p.w / 2, p.y - 6, 2 + 5 * charge, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     drawFighter(p, p.powerUps.has('rapidfire') ? '#ceff67' : '#50f7bb');
   }
 
@@ -1521,11 +1536,14 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   const lights = document.querySelectorAll('[data-system]');
+  const fireHint = document.getElementById('fireHint');
 
   function updateCockpit() {
     const p = game.player;
     const weapon = currentWeapon(p);
     const offline = game.gameOver || game.bossDefeated;
+    const label = weapon === 'powerlaser' ? 'HOLD / RELEASE:' : 'SHOOT:';
+    if (fireHint.textContent !== label) fireHint.textContent = label;
     for (const light of lights) {
       const key = light.dataset.system;
       let active = key === weapon || p.powerUps.has(key);
@@ -1624,7 +1642,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Input -> Player updates */
-  function updatePlayer(delta, pressedKeys) {
+  function updatePlayer(delta, pressedKeys, fireReleased) {
     const p = game.player;
     let move = 0;
     if (pressedKeys.has('arrowleft') || pressedKeys.has('a')) move -= 1;
@@ -1649,14 +1667,22 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (p.cooldownMs > 0) p.cooldownMs -= delta * 1000;
     if (!pressedKeys.has(' ')) p.cooldownMs = Math.max(0, p.cooldownMs);
 
-    if (pressedKeys.has(' ') && p.cooldownMs <= 0) {
-      const weapon = currentWeapon(p);
+    const weapon = currentWeapon(p);
+    let fire = pressedKeys.has(' ');
+    if (weapon === 'powerlaser') {
+      if (fire && !fireReleased) {
+        p.laserChargeMs = Math.min(laserSpec.chargeMs, p.laserChargeMs + delta * 1000);
+      }
+      fire = fireReleased;
+    }
+    if (fire && p.cooldownMs <= 0) {
       const spec = weapon === 'powerlaser' ? laserSpec : shotTypes[weapon];
       shootPlayerBullets(weapon);
       p.cooldownMs += spec.cooldownMs * (p.powerUps.has('rapidfire') ? 0.5 : 1);
       audio.playShootSound();
     }
 
+    if (fireReleased || !pressedKeys.has(' ')) p.laserChargeMs = 0;
     if (p.flashFrames > 0) p.flashFrames -= delta * 60;
   }
 
@@ -1668,6 +1694,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   function equipWeapon(player, key) {
     for (const weapon of primaryWeapons) player.powerUps.delete(weapon);
+    if (key !== 'powerlaser') player.laserChargeMs = 0;
     player.laserShots = key === 'powerlaser' ? 3 + Math.floor(Math.random() * 8) : 0;
     player.powerUps.add(key);
   }
@@ -1676,7 +1703,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const p = game.player;
     const center = p.x + p.w / 2;
     if (weapon === 'powerlaser') {
-      game.laserBeam = createLaserBeam(center, p.y);
+      game.laserBeam = createLaserBeam(center, p.y, p.laserChargeMs / laserSpec.chargeMs);
       p.laserShots--;
       if (p.laserShots === 0) p.powerUps.delete('powerlaser');
       return;
@@ -1762,11 +1789,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Laser Beam System */
-  function createLaserBeam(x, y) {
+  function createLaserBeam(x, y, charge) {
     return {
       x: x,
       y: y,
-      width: laserSpec.width,
+      width: 6 + (laserSpec.width - 6) * charge,
+      damage: Math.round(2 + (laserSpec.damage - 2) * charge),
       endY: 0, // Top of screen
       duration: laserSpec.duration,
       timeRemaining: laserSpec.duration,
@@ -1842,7 +1870,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     hitWildcard(beam);
     if (game.boss && rectsOverlap(beam, game.boss)) {
       // Carry fractional damage across frames for partial beam contact.
-      laser.bossDamageRemainder += activeMs * laserSpec.damage / laser.duration;
+      laser.bossDamageRemainder += activeMs * laser.damage / laser.duration;
       const damage = Math.round(laser.bossDamageRemainder);
       laser.bossDamageRemainder -= damage;
       game.boss.health = Math.max(0, game.boss.health - damage);
@@ -1865,7 +1893,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       
       if (rectsOverlap(beam, enemy)) {
         laser.hitEnemies.add(enemy);
-        damageEnemy(enemy, laserSpec.damage);
+        damageEnemy(enemy, laser.damage);
       }
     }
   }
@@ -2281,6 +2309,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (key === 'p' && !game.gameOver && !game.bossDefeated) {
       game.paused = !game.paused;
       input.discardTaps();
+      if (!input.fireHeld()) game.player.laserChargeMs = 0;
       audio.syncOutput();
     }
     if (key === 'r') restartGame();
@@ -2373,7 +2402,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const deltaMs = now - lastTs;
     const delta = Math.min(50, deltaMs) / 1000;
     lastTs = now;
-    const pressedKeys = input.readFrame();
+    const { keys: pressedKeys, fireReleased } = input.readFrame();
 
     if (!game.gameplayStarted && !game.paused && pressedKeys.size) {
       game.gameplayStarted = true;
@@ -2393,7 +2422,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     
     if (game.gameplayStarted && !game.paused && !game.gameOver && !game.bossDefeated) {
       game.elapsedMs += delta * 1000;
-      updatePlayer(delta, pressedKeys);
+      updatePlayer(delta, pressedKeys, fireReleased);
       updateFormation(delta, game.elapsedMs);
       updateWildcard(delta);
       updateBullets(delta);

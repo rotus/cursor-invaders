@@ -146,10 +146,14 @@ test('notifications have the same lifetime at 60 and 120 Hz', () => {
 
 test('a full laser hit deals consistent boss damage across refresh rates', () => {
   for (const hz of [30, 60, 120]) {
-    const { game, key, frame } = start();
+    const { game, release, key, frame } = start();
     key('l');
     key('\\');
     key(' ');
+    for (let i = 0; i < hz; i++) frame(1000 / hz);
+    assert.equal(game.laserBeam, null);
+    game.boss.x = 360;
+    release(' ');
     const health = game.boss.health;
     for (let i = 0; i < hz * 0.2; i++) frame(1000 / hz);
     assert.equal(health - game.boss.health, 12);
@@ -157,14 +161,15 @@ test('a full laser hit deals consistent boss damage across refresh rates', () =>
 });
 
 test('a lethal laser wins even with an incoming final hit in the same frame', () => {
-  const { game, key, frame } = start();
+  const { game, release, key, frame } = start();
   key('l');
   key('\\');
   game.lives = 1;
   game.boss.health = 1;
   game.enemyBullets.push({ x: game.player.x, y: game.player.y, w: 4, h: 8, vy: 0 });
   key(' ');
-  frame();
+  release(' ');
+  frame(50);
   assert.equal(game.gameOver, false);
   assert.equal(game.bossDefeated, true);
   assert.equal(game.highScore, 5000);
@@ -248,13 +253,14 @@ test('missiles steer gradually and commit near the player', () => {
 });
 
 test('shooting down a wildcard awards points once and spends the pass', () => {
-  const { game, key, frame } = start();
+  const { game, release, key, frame } = start();
   game.wildcard.delay = 0;
   key('l');
   key('d');
   frame();
   game.wildcard.ship.x = game.player.x;
   key(' ');
+  release(' ');
   frame();
   assert.equal(game.wildcard.ship, null);
   assert.equal(game.wildcard.passesLeft, 1);
@@ -422,11 +428,15 @@ test('heavy shots trade speed and rate for damage, including rapid fire', () => 
     ['powerlaser', 0, 12, 600],
   ]) {
     for (const rapid of [true, false]) {
-      const { game, frame, key } = start();
+      const { game, release, frame, key } = start();
       if (weapon === 'powerlaser') key('l');
       else if (weapon !== 'normal') game.player.powerUps.add(weapon);
       if (rapid) game.player.powerUps.add('rapidfire');
       key(' ');
+      if (weapon === 'powerlaser') {
+        for (let i = 0; i < 20; i++) frame(50);
+        release(' ');
+      }
       frame(10);
       assert.equal(game.player.cooldownMs, rapid ? cooldown / 2 : cooldown);
       if (weapon === 'powerlaser') {
@@ -459,7 +469,7 @@ test('style choices persist across reload and work during play with storage bloc
 });
 
 test('laser clips formation wings on both sides but misses outside the beam', () => {
-  const { game, key, frame } = start();
+  const { game, release, key, frame } = start();
   const [left, right, outside] = game.formation.enemies;
   game.formation.speed = 0;
   left.x = 391 - left.w;
@@ -467,6 +477,8 @@ test('laser clips formation wings on both sides but misses outside the beam', ()
   outside.x = 410;
   key('l');
   key(' ');
+  for (let i = 0; i < 20; i++) frame(50);
+  release(' ');
   frame();
   assert.equal(left.alive, false);
   assert.equal(right.alive, false);
@@ -619,7 +631,7 @@ test('an overlapping dragon blocks shots aimed at a wildcard behind it', () => {
 });
 
 test('Laser rerolls without stacking, spends one charge per beam and returns to Pulse', () => {
-  const { game, key, frame, lights, setRandom, blur } = start();
+  const { game, release, key, frame, lights, setRandom, blur } = start();
   setRandom(0.999);
   key('l');
   key('d');
@@ -633,8 +645,9 @@ test('Laser rerolls without stacking, spends one charge per beam and returns to 
   game.formation.fireIntervalMs = Infinity;
   game.formation.speed = 0;
   game.player.x = 10;
-  key(' ');
   for (let remaining = 2; remaining >= 0; remaining--) {
+    key(' ');
+    release(' ');
     frame(50);
     assert.ok(game.laserBeam);
     assert.equal(game.player.laserShots, remaining);
@@ -643,6 +656,7 @@ test('Laser rerolls without stacking, spends one charge per beam and returns to 
   }
   assert.equal(lights.powerlaser.lit, false);
   assert.ok(lights.normal.lit);
+  key(' ');
   frame(50);
   assert.equal(game.playerBullets[0].type, 'normal');
 });
@@ -745,5 +759,32 @@ test('grenade auto-targets the nearest of two enemies and reports kills across w
     assert.equal(game.wave, separation > 120 ? 1 : 2);
     assert.ok(labels.includes(separation > 120 ? '1 DESTROYED' : '2 DESTROYED'));
     assert.equal(game.playerBullets.length, 0);
+  }
+});
+
+test('Laser holds at full charge until release, scales damage and cancels on blur', () => {
+  for (const [frames, damage, width] of [[0, 2, 6], [10, 7, 13], [30, 12, 20]]) {
+    const { game, frame, key, release, blur } = start();
+    key('l');
+    const ammo = game.player.laserShots;
+    key(' ');
+    frame(50);
+    key('p');
+    frame(50);
+    assert.equal(game.player.laserChargeMs, 50);
+    key('p');
+    blur();
+    frame();
+    assert.equal(game.player.laserChargeMs, 0);
+    key(' ');
+    for (let i = 0; i < frames; i++) frame(50);
+    assert.equal(game.laserBeam, null);
+    assert.equal(game.player.laserShots, ammo);
+    release(' ');
+    frame();
+    assert.equal(game.laserBeam.damage, damage);
+    assert.equal(game.laserBeam.width, width);
+    assert.equal(game.player.laserShots, ammo - 1);
+    assert.equal(game.player.laserChargeMs, 0);
   }
 });
