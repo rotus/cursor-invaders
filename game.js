@@ -828,7 +828,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.formation = createFormation(1);
     game.explosions = [];
     game.powerUps = [];
-    game.notifications = [];
+    game.notice = null;
     game.ally = null;
     game.laserBeam = null;
     game.boss = null;
@@ -1182,7 +1182,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     formation: createFormation(1),
     explosions: [],
     powerUps: [], // Falling power-ups
-    notifications: [], // Power-up pickup notifications
+    notice: null,
     ally: null, // Current ally (if any)
     laserBeam: null, // Active laser beam
     boss: null, // Current boss (if any)
@@ -1276,14 +1276,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       ctx.fillRect(571 + i * 5, 44 - height, 3, height);
     }
 
-    if (game.paused || !game.notifications.length) {
-      ctx.font = `14px ${ARCADE_FONT}`;
-      ctx.fillStyle = display.secondary;
-      ctx.fillText('WAVE ' + String(game.wave).padStart(2, '0'), 400, 21);
-      for (let i = 0; i < GAME_RULES.bossWave; i++) {
-        ctx.fillStyle = i < game.wave ? display.accent : display.secondary + '35';
-        ctx.fillRect(291 + i * 11, 36, 8, 5);
-      }
+    ctx.font = `14px ${ARCADE_FONT}`;
+    ctx.fillStyle = display.secondary;
+    ctx.fillText('WAVE ' + String(game.wave).padStart(2, '0'), 400, 21);
+    for (let i = 0; i < GAME_RULES.bossWave; i++) {
+      ctx.fillStyle = i < game.wave ? display.accent : display.secondary + '35';
+      ctx.fillRect(291 + i * 11, 36, 8, 5);
     }
     ctx.restore();
   }
@@ -1477,71 +1475,27 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.restore();
   }
 
-  /** Notification System */
-  function showNotification(text, color = '#62E9A6') {
-    game.notifications = [{
-      text,
-      x: WORLD.width / 2,
-      y: 27,
-      color: color,
-      alpha: 1.0,
-      life: 180, // frames (about 3 seconds at 60fps) - longer duration
-      maxLife: 180,
-    }];
+  function showNotification(text, color = display.secondary) {
+    if (game.paused || game.gameOver || game.bossDefeated) return;
+    game.notice = { text, color, seconds: 1.2 };
   }
 
-  function updateNotifications(notifications, delta) {
-    for (let i = notifications.length - 1; i >= 0; i--) {
-      const notification = notifications[i];
-      notification.life -= delta * 60;
-      
-      // Fade in place inside the HUD
-      const lifePercent = notification.life / notification.maxLife;
-      notification.alpha = Math.max(0, lifePercent);
-      
-      if (notification.life <= 0) {
-        notifications.splice(i, 1);
-      }
-    }
-  }
+  function drawFieldAlerts() {
+    if (game.paused || game.gameOver || game.bossDefeated) return;
+    const p = game.player;
+    if (p.blast) drawMysteryBlast(p.blast);
+    const countdown = drawExpiryAlerts();
+    if (!game.notice || p.blast || p.mysteryShots.length || countdown) return;
 
-  function drawNotifications(notifications) {
-    for (const notification of notifications) {
-      ctx.save();
-      ctx.globalAlpha = notification.alpha;
-      
-      // Set font first to measure text correctly
-      ctx.font = `10px ${ARCADE_FONT}`;
-      
-      // Draw background box for better readability
-      const textMetrics = ctx.measureText(notification.text);
-      const boxWidth = Math.min(300, textMetrics.width + 40);
-      const boxHeight = 38;
-      
-      drawRoundedRect(
-        notification.x - boxWidth/2, 
-        notification.y - boxHeight/2, 
-        boxWidth, 
-        boxHeight, 
-        8, 
-        'rgba(0,0,0,0.85)', 
-        notification.color
-      );
-      
-      // Draw the text
-      ctx.fillStyle = notification.color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      
-      // Add dark text shadow for contrast
-      ctx.shadowColor = 'rgba(0,0,0,0.8)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetX = 2;
-      ctx.shadowOffsetY = 2;
-      
-      ctx.fillText(notification.text, notification.x, notification.y, boxWidth - 40);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.fillStyle = game.notice.color;
+    ctx.font = `22px ${ARCADE_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = '#040914';
+    ctx.fillText(game.notice.text, WORLD.width / 2, 395);
+    ctx.restore();
   }
 
   const lights = document.querySelectorAll('[data-system]');
@@ -1578,22 +1532,24 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function drawExpiryAlerts() {
-    if (game.paused || game.gameOver || game.bossDefeated) return;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `32px ${ARCADE_FONT}`;
     let y = 340;
+    let visible = false;
     function countdown(label, ms, color) {
       if (!(ms > 0 && ms <= 2000)) return;
       ctx.globalAlpha = 0.22 + 0.14 * ((ms % 1000) / 1000);
       ctx.fillStyle = color;
       ctx.fillText(`${label}  ${Math.ceil(ms / 1000)}s`, WORLD.width / 2, y);
+      visible = true;
       y += 48;
     }
     countdown('OVERDRIVE', game.player.overdriveMs, '#ffce56');
     countdown('WINGMAN', game.ally?.timeRemaining, '#60dbff');
     ctx.restore();
+    return visible;
   }
 
   function drawShield() {
@@ -1944,6 +1900,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function launchMysteryWeapon() {
+    game.notice = null;
     const supernova = Math.random() < 0.25;
     const p = game.player;
     const x = p.x + p.w / 2;
@@ -2039,7 +1996,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.arc(blast.x, blast.y, blast.radius * progress, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.globalAlpha = Math.min(0.78, 1.8 - blast.age);
+    ctx.globalAlpha = Math.min(1, (1.8 - blast.age) * 3);
     ctx.fillStyle = blast.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2067,21 +2024,19 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         game.enemyBullets.length = 0;
         p.powerUps.add('shield');
         p.shieldHits = 0;
-        showNotification('EMP / SHIELD RESTORED', powerUp.type.color);
+        showNotification('EMP / SHIELD');
         break;
       case 'overdrive':
         p.overdriveMs = 8000;
         p.twinCooldownMs = 0;
-        showNotification('OVERDRIVE / TWIN CANNONS', powerUp.type.color);
+        showNotification('OVERDRIVE');
         break;
       case 'shield':
         p.powerUps.add('shield');
         p.shieldHits = 0; // Reset shield to full strength
-        showNotification('🛡️ SHIELD: Absorbs 3 hits', '#4169E1');
         break;
       case 'speed':
         p.powerUps.add('speed');
-        showNotification('💨 SPEED: 50% faster movement', '#32CD32');
         break;
       case 'rapidfire':
       case 'tripleshot':
@@ -2091,22 +2046,23 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         break;
       case 'powerlaser':
         equipWeapon(p, 'powerlaser');
-        showNotification(`POWER LASER / ${p.laserShots} SHOTS`, powerUp.type.color);
+        showNotification(`LASER / ${p.laserShots} SHOTS`, display.accent);
         break;
       case 'piercing':
       case 'explosive':
-        equipWeapon(p, powerUp.type.key);
-        showNotification(powerUp.type.name.toUpperCase() + ' / ' + powerUp.type.description, powerUp.type.color);
+        if (currentWeapon(p) !== powerUp.type.key) {
+          equipWeapon(p, powerUp.type.key);
+          showNotification(powerUp.type.key.toUpperCase(), display.accent);
+        }
         break;
       case 'ally':
         // Activate ally wingman
         game.ally = createAlly();
-        showNotification('👥 WINGMAN: 5-second ally fighter', '#9370DB');
         break;
       case 'extralife':
         // Add extra life
         game.lives += 1;
-        showNotification('❤️ EXTRA LIFE: +1 Life gained!', '#FF1493');
+        showNotification('EXTRA LIFE');
         audio.playExtraLifeSound();
         return; // Don't play normal power-up sound
     }
@@ -2342,7 +2298,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         // Spawn dragon boss instead of regular formation
         game.boss = createDragonBoss();
         game.formation = null; // No regular enemies during boss fight
-        showNotification('🐉 BOSS BATTLE: Cyber Dragon Awakened!', '#FF0000');
         // Switch to Red Alert music for boss battle
         if (!game.musicDisabled) {
           audio.playBackgroundTrack5();
@@ -2357,7 +2312,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       // Give bonus life every 5 waves (but not on boss wave)
       if (game.wave > 1 && (game.wave - 1) % 5 === 0 && game.wave !== GAME_RULES.bossWave) {
         game.lives += 1;
-        showNotification('🏆 MILESTONE: +1 Life for wave ' + (game.wave - 1) + '!', '#FFD700');
+        showNotification('EXTRA LIFE');
         audio.playExtraLifeSound();
       }
       
@@ -2411,38 +2366,38 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (key === '1') {
       game.musicDisabled = false;
       audio.playBackgroundTrack1();
-      showNotification('🎵 SPACE INVADERS CLASSIC!', '#00FF00');
+      showNotification('CLASSIC');
     }
     if (key === '2') {
       game.musicDisabled = false;
       audio.playBackgroundTrack2();
-      showNotification('🎵 COSMIC DRIFT!', '#9966FF');
+      showNotification('COSMIC DRIFT');
     }
     if (key === '3') {
       game.musicDisabled = false;
       audio.playBackgroundTrack3();
-      showNotification('🎵 BATTLE STATIONS!', '#FFD700');
+      showNotification('BATTLE STATIONS');
     }
     if (key === '4') {
       game.musicDisabled = false;
       audio.playBackgroundTrack4();
-      showNotification('🎵 NEBULA EXPLORER!', '#00FFFF');
+      showNotification('NEBULA EXPLORER');
     }
     if (key === '5') {
       game.musicDisabled = false;
       audio.playBackgroundTrack5();
-      showNotification('🎵 RED ALERT!', '#FF4500');
+      showNotification('RED ALERT');
     }
     if (key === '6') {
       game.musicDisabled = !game.musicDisabled;
       if (game.musicDisabled) audio.stopBackgroundMusic();
       else playDefaultMusic();
-      showNotification(game.musicDisabled ? 'MUSIC OFF' : 'MUSIC ON', '#808080');
+      showNotification(game.musicDisabled ? 'MUSIC OFF' : 'MUSIC ON');
     }
     if (key === '0') {
       game.musicDisabled = true;
       audio.stopBackgroundMusic();
-      showNotification('🔇 MUSIC STOPPED', '#808080');
+      showNotification('MUSIC OFF');
     }
 
     if (key === '\\') {
@@ -2455,7 +2410,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         game.formation = null; // Clear regular enemies
         game.powerUps = [];
         game.explosions = [];
-        showNotification('🐉 BOSS TESTING MODE ACTIVATED!', '#FF0000');
         // Switch to Red Alert music for boss testing
         if (!game.musicDisabled) {
           audio.playBackgroundTrack5();
@@ -2514,7 +2468,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (game.gameOver || game.bossDefeated) {
         game.laserBeam = null;
         game.wildcard.ship = null;
-        game.notifications.length = 0;
+        game.notice = null;
         saveHighScore();
       }
     }
@@ -2525,15 +2479,17 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         if (game.player.blast.age >= 1.8) game.player.blast = null;
       }
       updateExplosions(game.explosions, delta);
-      updateNotifications(game.notifications, delta);
+      if (game.notice) {
+        game.notice.seconds -= delta;
+        if (game.notice.seconds <= 0) game.notice = null;
+      }
     }
 
     updateCockpit();
 
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
-      drawExpiryAlerts();
-      if (game.player.blast && !game.paused && !game.gameOver) drawMysteryBlast(game.player.blast);
+      drawFieldAlerts();
       if (game.formation) {
         for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
       }
@@ -2578,7 +2534,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       } else if (!game.gameplayStarted) {
         drawBanner('PLAYER READY', 'MOVE OR SHOOT TO START');
       }
-      if (!game.paused) drawNotifications(game.notifications);
     }
 
     // Draw fade overlay last (on top of everything)

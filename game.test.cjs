@@ -144,13 +144,13 @@ test('notifications have the same lifetime at 60 and 120 Hz', () => {
     key('1');
     key('5');
     key('6');
-    assert.equal(game.notifications.length, 1);
-    assert.equal(game.notifications[0].text, 'MUSIC OFF');
-    for (let i = 0; i < hz * 3 - 1; i++) frame(1000 / hz);
-    assert.equal(game.notifications.length, 1);
+    assert.ok(game.notice);
+    assert.equal(game.notice.text, 'MUSIC OFF');
+    for (let i = 0; i < hz * 1.2 - 1; i++) frame(1000 / hz);
+    assert.ok(game.notice);
     frame(1000 / hz);
     frame(1000 / hz);
-    assert.equal(game.notifications.length, 0);
+    assert.equal(game.notice, null);
   }
 });
 
@@ -890,4 +890,45 @@ test('Pulse modes replace each other and stay inactive with heavy weapons', () =
     assert.equal(game.playerBullets.length, weapon === 'normal' ? 5 : 1);
     assert.equal(game.player.cooldownMs, { normal: 180, piercing: 320, explosive: 520 }[weapon]);
   }
+});
+
+test('wave stays visible and countdowns take priority over short field notices', () => {
+  const { game, key, ctx, frame } = start();
+  const labels = new Map();
+  ctx.fillText = (label, x, y) => labels.set(label, y);
+  key('d');
+  const collect = key => {
+    labels.clear();
+    game.powerUps.push({ ...game.player, type: { key }, vy: 0, pulseTime: 0 });
+    frame();
+    assert.equal(labels.get('WAVE 01'), 21);
+  };
+  collect('shield');
+  assert.equal(game.notice, null);
+  collect('piercing');
+  assert.equal(labels.get('PIERCING'), 395);
+  game.player.overdriveMs = 1800;
+  collect('explosive');
+  assert.ok(labels.has('OVERDRIVE  2s'));
+  assert.ok(!labels.has('EXPLOSIVE'));
+  for (let i = 0; i < 26; i++) frame(50);
+  collect('explosive');
+  assert.equal(game.notice, null);
+});
+
+test('a grenade follows a surviving target when the original dies in flight', () => {
+  const { game, key, setRandom, frame } = start();
+  setRandom(0.9);
+  key('d');
+  game.powerUps.push({ ...game.player, type: { key: 'mystery' }, vy: 0, pulseTime: 0 });
+  frame();
+  const [shot] = game.player.mysteryShots;
+  const first = shot.target;
+  first.alive = false;
+  frame(50);
+  const next = shot.target;
+  assert.notEqual(next, first);
+  for (let i = 0; i < 10; i++) frame(50);
+  assert.equal(next.alive, false);
+  assert.ok(Math.abs(game.player.blast.x - next.x - next.w / 2) < 0.01);
 });
