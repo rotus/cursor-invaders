@@ -17,10 +17,12 @@ A modern, cybersecurity-themed Space Invaders game built with HTML5 Canvas and J
 - **⚙️ Rootkits** - Deep system infiltrators with matrix backgrounds
 
 ### ⚔️ **Strategic Power-Up System**
-- **⚡ Rapid Fire** - Increased shooting speed
-- **🔺 Triple Shot** - Three-bullet spread pattern
+Pulse uses one fire mode at a time. Rapid Fire, Triple Shot and Star Burst replace one another and stay inactive while a special weapon is equipped.
+
+- **⚡ Rapid Fire** - Double Pulse firing rate
+- **🔺 Triple Shot** - Three-way Pulse spread
 - **✨ Star Burst** - Five-way shooting pattern
-- **🔥 Power Laser** - Double damage piercing beam
+- **🔥 Power Laser** - Piercing beam with 3–10 shots per pickup. Hold Space to charge for up to one second, then release to fire. The cockpit shows shots left.
 - **🏹 Piercing Shot** - Bullets pass through enemies
 - **💥 Explosive Rounds** - Area damage explosions
 - **🛡️ Energy Shield** - Absorbs enemy attacks
@@ -46,7 +48,7 @@ A modern, cybersecurity-themed Space Invaders game built with HTML5 Canvas and J
 ### 🎮 **Controls**
 - **Movement:** `←→` Arrow Keys or `A/D`
 - **Shoot:** `Space`
-- **Pause:** `P`
+- **Pause:** `P`. Switching tabs or leaving the browser window pauses play and mutes audio. Press `P` to resume when you return.
 - **Restart:** `R`
 
 ### 🏆 **Objectives**
@@ -132,7 +134,10 @@ python3 -m http.server 8001
 ```
 cursor-invaders/
 ├── index.html          # Game container and UI
-├── game.js             # Main game engine (1,384 lines)
+├── game.js             # Game simulation and drawing
+├── audio.js            # Sound effects and music
+├── input.js            # Keyboard and focus handling
+├── game.test.cjs       # Run with node --test game.test.cjs
 ├── styles.css          # Visual styling and themes
 └── README.md           # This documentation
 ```

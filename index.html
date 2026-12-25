@@ -6,22 +6,54 @@
     <title>Cyber Defenders — Real Threat Defense</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&amp;family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <main class="container">
-      <h1 class="title">Cyber Defenders</h1>
-      <canvas id="game" width="800" height="600" aria-label="Realistic Cybersecurity Defense Game"></canvas>
+      <header>
+        <h1 class="title">Cyber Defenders</h1>
+        <div class="themes" role="group" aria-label="Display style">
+          <button data-style="arcade" aria-pressed="true">Arcade</button>
+          <button data-style="radar" aria-pressed="false">Radar</button>
+          <button data-style="sunset" aria-pressed="false">Sunset</button>
+        </div>
+      </header>
+      <div class="station">
+        <canvas id="game" width="800" height="600" aria-label="Cyber Defenders playfield"></canvas>
+        <aside aria-label="Ship systems">
+          <section>
+            <h2>Weapon</h2>
+            <div data-system="normal">Pulse<span></span></div>
+            <div data-system="powerlaser">Laser<span></span></div>
+            <div data-system="piercing">Piercing<span></span></div>
+            <div data-system="explosive">Explosive<span></span></div>
+          </section>
+          <section>
+            <h2>Fire mode</h2>
+            <div data-system="rapidfire">Rapid fire<span></span></div>
+            <div data-system="tripleshot">Triple<span></span></div>
+            <div data-system="multishot">Star burst<span></span></div>
+          </section>
+          <section>
+            <h2>Support</h2>
+            <div data-system="speed">Speed<span></span></div>
+            <div data-system="shield">Shield<span></span></div>
+            <div data-system="ally">Wingman<span></span></div>
+            <div data-system="overdrive">Overdrive<span></span></div>
+          </section>
+        </aside>
+      </div>
       <div class="help">
         <div><strong>MOVE:</strong> <span class="key">← →</span> or <span class="key">A D</span></div>
-        <div><strong>SHOOT:</strong> <span class="key">SPACE</span></div>
+        <div><strong id="fireHint">SHOOT:</strong> <span class="key">SPACE</span></div>
         <div><strong>PAUSE:</strong> <span class="key">P</span></div>
         <div><strong>RESTART:</strong> <span class="key">R</span></div>
         <div><strong>SOUND:</strong> <span class="key">S</span></div>
-        <div class="coin-message">💰 INSERT COIN TO START 💰</div>
       </div>
     </main>
+    <script src="audio.js" defer></script>
+    <script src="input.js" defer></script>
     <script src="game.js" defer></script>
   </body>
 </html>
