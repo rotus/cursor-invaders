@@ -2287,18 +2287,17 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     // Player bullets vs enemies
     for (let i = game.playerBullets.length - 1; i >= 0; i--) {
       const b = game.playerBullets[i];
-      let bulletHit = false;
-      
+      const hits = (game.formation?.enemies ?? []).filter(e => e.alive && rectsOverlap(b, e));
       const ship = game.wildcard.ship;
-      if (ship && hitWildcard(b) && !b.piercing) {
-        if (b.explosive) applySplashDamage(ship.x + ship.w / 2, ship.y + ship.h / 2);
-        game.playerBullets.splice(i, 1);
-        continue;
-      }
-      if (!game.formation || !game.formation.enemies) continue;
-      for (const e of game.formation.enemies) {
-        if (!e.alive) continue;
-        if (rectsOverlap({ x: b.x, y: b.y, w: b.w, h: b.h }, { x: e.x, y: e.y, w: e.w, h: e.h })) {
+      if (ship && rectsOverlap(b, ship)) hits.push(ship);
+
+      // Upward shots reach the lowest edge first.
+      hits.sort((a, b) => (b.y + b.h) - (a.y + a.h));
+      for (const e of hits) {
+        if (e === ship) {
+          hitWildcard(b);
+          if (b.explosive) applySplashDamage(ship.x + ship.w / 2, ship.y + ship.h / 2);
+        } else {
           e.alive = false;
           e.flashFrames = GAME_RULES.framesForFlash;
           game.score += e.type.score;
@@ -2319,17 +2318,11 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
           if (Math.random() < GAME_RULES.powerUpDropChance) {
             game.powerUps.push(createPowerUpDrop(e.x + e.w/2 - 12, e.y + e.h/2 - 12));
           }
-          
-          // Piercing bullets don't get destroyed
-          if (!b.piercing) {
-            bulletHit = true;
+        }
+        if (!b.piercing) {
+          game.playerBullets.splice(i, 1);
           break;
         }
-      }
-    }
-
-      if (bulletHit) {
-        game.playerBullets.splice(i, 1);
       }
     }
 

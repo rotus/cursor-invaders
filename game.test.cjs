@@ -253,3 +253,17 @@ test('an explosive wildcard hit awards half points for nearby enemies', () => {
   assert.equal(game.formation.enemies[0].alive, false);
   assert.ok(game.score > 100);
 });
+
+test('an upward shot hits the closer formation enemy before a wildcard', () => {
+  const { game, key, frame } = start();
+  game.wildcard.delay = 0;
+  key('d');
+  frame();
+  const ship = game.wildcard.ship;
+  ship.x = 48;
+  game.playerBullets.push({ x: 72, y: 117, w: 4, h: 12, vy: 0 });
+  frame();
+  assert.equal(game.wildcard.ship, ship);
+  assert.equal(game.formation.enemies.find(e => e.y > ship.y).alive, false);
+  assert.equal(game.playerBullets.length, 0);
+});
