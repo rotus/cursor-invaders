@@ -2001,10 +2001,16 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const ship = game.wildcard.ship;
       if (ship && rectsOverlap(b, ship)) hits.push(ship);
 
+      if (game.boss && rectsOverlap(b, game.boss)) hits.push(game.boss);
+
       // Upward shots reach the lowest edge first.
       hits.sort((a, b) => (b.y + b.h) - (a.y + a.h));
       for (const e of hits) {
-        if (e === ship) {
+        if (e === game.boss) {
+          e.health = Math.max(0, e.health - b.damage);
+          game.explosions.push(createExplosion(b.x + b.w / 2, b.y + b.h / 2, '#FF6600', 15));
+          if (e.health > 0) audio.playEnemyDestroySound();
+        } else if (e === ship) {
           hitWildcard(b);
           if (b.explosive) applySplashDamage(ship.x + ship.w / 2, ship.y + ship.h / 2);
         } else {
@@ -2013,36 +2019,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
           damageEnemy(e, b.damage);
           if (b.explosive) applySplashDamage(e.x + e.w / 2, e.y + e.h / 2);
         }
-        if (!b.piercing) {
+        if (!b.piercing || e === game.boss) {
           game.playerBullets.splice(i, 1);
           break;
-        }
-      }
-    }
-
-    // Player bullets vs boss
-    if (game.boss) {
-      for (let i = game.playerBullets.length - 1; i >= 0; i--) {
-        const b = game.playerBullets[i];
-        if (rectsOverlap({ x: b.x, y: b.y, w: b.w, h: b.h }, 
-                         { x: game.boss.x, y: game.boss.y, w: game.boss.w, h: game.boss.h })) {
-          
-          game.boss.health -= b.damage;
-          game.boss.health = Math.max(0, game.boss.health); // Don't go below 0
-          
-          // Create explosion at hit point
-          const explosionX = b.x + b.w / 2;
-          const explosionY = b.y + b.h / 2;
-          game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 15));
-          
-          // Boss hit effects
-          if (game.boss.health > 0) {
-            audio.playEnemyDestroySound();
-            // Boss flash effect could be added here
-          }
-          
-          // Remove bullet (even piercing bullets are stopped by boss)
-          game.playerBullets.splice(i, 1);
         }
       }
     }

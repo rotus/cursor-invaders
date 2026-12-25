@@ -593,3 +593,25 @@ test('timed alerts stack in the last two seconds and disappear at expiry', () =>
   frame();
   assert.deepEqual(alerts, []);
 });
+
+test('an overlapping dragon blocks shots aimed at a wildcard behind it', () => {
+  for (const piercing of [false, true]) {
+    const { game, key, frame } = start();
+    game.wildcard.delay = 0;
+    key('d');
+    frame();
+    key('\\');
+    const ship = game.wildcard.ship;
+    const boss = game.boss;
+    ship.x = boss.x + 20;
+    ship.y = boss.y + 10;
+    const health = boss.health;
+    game.playerBullets.push({
+      x: ship.x + 15, y: ship.y + 5, w: 4, h: 12, vy: 0, damage: 2, piercing,
+    });
+    frame();
+    assert.equal(boss.health, health - 2);
+    assert.equal(game.wildcard.ship, ship);
+    assert.equal(game.playerBullets.length, 0);
+  }
+});
