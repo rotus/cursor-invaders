@@ -69,14 +69,10 @@ header {
   background: var(--base);
   border: 1px solid var(--edge);
   border-radius: 4px;
-  font: 10px "Press Start 2P", monospace;
-  color: var(--trim);
-  cursor: pointer;
-}
-
-.themes span {
   font: bold 13px 'Courier New', monospace;
   text-transform: uppercase;
+  color: var(--trim);
+  cursor: pointer;
 }
 
 .themes button:hover { border-color: var(--trim); }
@@ -202,8 +198,7 @@ h2 {
 
 @media (max-width: 650px), (max-height: 480px) {
   .themes { gap: 3px; }
-  .themes button { padding: 6px 4px; font-size: 8px; }
-  .themes span { font-size: 10px; }
+  .themes button { padding: 6px; font-size: 11px; }
 }
 
 @media (max-width: 380px) {

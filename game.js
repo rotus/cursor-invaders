@@ -1546,6 +1546,25 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
   }
 
+  function drawExpiryAlerts() {
+    if (game.paused || game.gameOver || game.bossDefeated) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `32px ${ARCADE_FONT}`;
+    let y = 340;
+    function countdown(label, ms, color) {
+      if (!(ms > 0 && ms <= 2000)) return;
+      ctx.globalAlpha = 0.22 + 0.14 * ((ms % 1000) / 1000);
+      ctx.fillStyle = color;
+      ctx.fillText(`${label}  ${Math.ceil(ms / 1000)}s`, WORLD.width / 2, y);
+      y += 48;
+    }
+    countdown('OVERDRIVE', game.player.overdriveMs, '#ffce56');
+    countdown('WINGMAN', game.ally?.timeRemaining, '#60dbff');
+    ctx.restore();
+  }
+
   function drawShield() {
     const p = game.player;
     if (!p.powerUps.has('shield')) return;
@@ -2360,6 +2379,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
+      drawExpiryAlerts();
       if (game.formation) {
         for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
       }

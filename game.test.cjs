@@ -50,6 +50,7 @@ function start(storage = new Map(), AudioContext) {
   }
   return {
     game: context.game,
+    ctx,
     lights,
     styles,
     musicInterval: () => intervalMs,
@@ -566,4 +567,29 @@ test('one piercing shot damages each armored target only once across frames', ()
   for (let i = 0; i < 35; i++) frame(16);
   assert.equal(target.health, 1);
   assert.ok(target.alive);
+});
+
+test('timed alerts stack in the last two seconds and disappear at expiry', () => {
+  const { game, frame, key, ctx } = start();
+  const alerts = [];
+  ctx.fillText = (label, x, y) => {
+    if (/^(OVERDRIVE|WINGMAN)  /.test(label)) alerts.push([label, y]);
+  };
+  game.player.overdriveMs = 2050;
+  game.powerUps.push({ ...game.player, type: { key: 'ally' }, vy: 0, pulseTime: 0 });
+  key('d');
+  frame(25);
+  assert.deepEqual(alerts, []);
+  game.ally.timeRemaining = 1025;
+  frame(25);
+  assert.deepEqual(alerts, [['OVERDRIVE  2s', 340], ['WINGMAN  1s', 388]]);
+  alerts.length = 0;
+  key('p');
+  frame();
+  assert.deepEqual(alerts, []);
+  key('p');
+  game.player.overdriveMs = 10;
+  game.ally.timeRemaining = 10;
+  frame();
+  assert.deepEqual(alerts, []);
 });
