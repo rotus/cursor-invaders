@@ -1808,32 +1808,25 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function handleLaserCollisions(laser, activeMs) {
-    hitWildcard({
+    const beam = {
       x: laser.x - laser.width / 2, y: laser.endY,
       w: laser.width, h: laser.y - laser.endY,
-    });
-    if (game.boss) {
-      const beamLeft = laser.x - laser.width / 2;
-      const beamRight = laser.x + laser.width / 2;
-      
-      // Check if boss is in the laser beam path
-      if (game.boss.x + game.boss.w > beamLeft && game.boss.x < beamRight &&
-          game.boss.y + game.boss.h >= laser.endY && game.boss.y <= laser.y) {
-        
-        // Carry fractional damage across frames for partial beam contact.
-        laser.bossDamageRemainder += activeMs * laserSpec.damage / laser.duration;
-        const damage = Math.round(laser.bossDamageRemainder);
-        laser.bossDamageRemainder -= damage;
-        game.boss.health = Math.max(0, game.boss.health - damage);
+    };
+    hitWildcard(beam);
+    if (game.boss && rectsOverlap(beam, game.boss)) {
+      // Carry fractional damage across frames for partial beam contact.
+      laser.bossDamageRemainder += activeMs * laserSpec.damage / laser.duration;
+      const damage = Math.round(laser.bossDamageRemainder);
+      laser.bossDamageRemainder -= damage;
+      game.boss.health = Math.max(0, game.boss.health - damage);
 
-        // Create explosion effects on boss
-        const explosionX = laser.x + Math.random() * laser.width - laser.width / 2;
-        const explosionY = game.boss.y + Math.random() * game.boss.h;
-        game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 20));
-        
-        if (game.boss.health > 0) {
-          audio.playEnemyDestroySound();
-        }
+      // Create explosion effects on boss
+      const explosionX = laser.x + Math.random() * laser.width - laser.width / 2;
+      const explosionY = game.boss.y + Math.random() * game.boss.h;
+      game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 20));
+      
+      if (game.boss.health > 0) {
+        audio.playEnemyDestroySound();
       }
     }
     
@@ -1843,14 +1836,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     for (const enemy of game.formation.enemies) {
       if (!enemy.alive || laser.hitEnemies.has(enemy)) continue;
       
-      // Check if enemy is in the laser beam path
-      const enemyCenterX = enemy.x + enemy.w / 2;
-      const beamLeft = laser.x - laser.width / 2;
-      const beamRight = laser.x + laser.width / 2;
-      
-      if (enemyCenterX >= beamLeft && enemyCenterX <= beamRight &&
-          enemy.y + enemy.h >= laser.endY && enemy.y <= laser.y) {
-        
+      if (rectsOverlap(beam, enemy)) {
         // Enemy hit by laser!
         enemy.alive = false;
         enemy.flashFrames = GAME_RULES.framesForFlash;

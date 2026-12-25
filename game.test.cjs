@@ -451,3 +451,18 @@ test('style choices persist across reload and work during play with storage bloc
     if (store) assert.equal(start(store).styles[2]['aria-pressed'], 'true');
   }
 });
+
+test('laser clips formation wings on both sides but misses outside the beam', () => {
+  const { game, key, frame } = start();
+  const [left, right, outside] = game.formation.enemies;
+  game.formation.speed = 0;
+  left.x = 391 - left.w;
+  right.x = 409;
+  outside.x = 410;
+  key('l');
+  key(' ');
+  frame();
+  assert.equal(left.alive, false);
+  assert.equal(right.alive, false);
+  assert.equal(outside.alive, true);
+});
