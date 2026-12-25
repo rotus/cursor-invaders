@@ -1387,39 +1387,43 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
   }
 
-  function drawPowerUpIndicators() {
+  const lights = document.querySelectorAll('[data-system]');
+
+  function updateCockpit() {
     const p = game.player;
+    const weapon = currentWeapon(p);
+    const offline = game.gameOver || game.bossDefeated;
+    for (const light of lights) {
+      const key = light.dataset.system;
+      let active = key === weapon || p.powerUps.has(key);
+      let value = '';
+      if (key === 'overdrive' || key === 'ally') {
+        const ms = key === 'overdrive' ? p.overdriveMs : game.ally?.timeRemaining;
+        active = ms > 0;
+        if (active) value = (Math.ceil(ms / 100) / 10).toFixed(1) + 's';
+      } else if (key === 'shield' && active) {
+        value = (p.maxShieldHits - p.shieldHits) + '/' + p.maxShieldHits;
+      } else if (weapon === 'powerlaser' && (key === 'tripleshot' || key === 'multishot')) {
+        active = false;
+      }
+
+      const status = active && !offline ? value || 'ON' : 'OFF';
+      if (light.lastElementChild.textContent !== status) {
+        light.lastElementChild.textContent = status;
+        light.classList.toggle('lit', status !== 'OFF');
+      }
+    }
+  }
+
+  function drawShield() {
+    const p = game.player;
+    if (!p.powerUps.has('shield')) return;
     ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = `9px ${ARCADE_FONT}`;
-    ctx.fillStyle = '#92bace';
-    ctx.fillRect(20, 574, 760, 1);
-    const active = POWERUP_TYPES.filter(type => p.powerUps.has(type.key));
-    const weapon = active.find(type => primaryWeapons.includes(type.key));
-    ctx.fillStyle = weapon?.color ?? '#50f7bb';
-    ctx.fillText(weapon ? weapon.name.toUpperCase() : 'PULSE', 24, 588);
-    let x = 188;
-    for (const type of active) {
-      if (type === weapon || type.key === 'shield') continue;
-      ctx.fillStyle = type.color;
-      ctx.fillText(type.name.toUpperCase(), x, 588);
-      x += ctx.measureText(type.name).width + 18;
-    }
-    if (p.overdriveMs > 0) {
-      ctx.fillStyle = '#ffce56';
-      ctx.fillText(`OD ${Math.ceil(p.overdriveMs / 1000)}s`, 574, 588);
-    }
-    if (p.powerUps.has('shield')) {
-      ctx.strokeStyle = '#65cdff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p.x + p.w / 2, p.y + p.h / 2, 29, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#65cdff';
-      ctx.fillText('SHIELD', 669, 588);
-      for (let i = 0; i < p.maxShieldHits - p.shieldHits; i++) ctx.fillRect(735 + i * 14, 583, 10, 9);
-    }
+    ctx.strokeStyle = '#65cdff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x + p.w / 2, p.y + p.h / 2, 29, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1496,6 +1500,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   const primaryWeapons = ['powerlaser', 'piercing', 'explosive'];
 
+  function currentWeapon(player) {
+    return primaryWeapons.find(key => player.powerUps.has(key)) ?? 'normal';
+  }
+
   function equipWeapon(player, key) {
     for (const weapon of primaryWeapons) player.powerUps.delete(weapon);
     player.powerUps.add(key);
@@ -1504,7 +1512,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   function shootPlayerBullets() {
     const p = game.player;
     const center = p.x + p.w / 2;
-    const weapon = primaryWeapons.find(key => p.powerUps.has(key)) ?? 'normal';
+    const weapon = currentWeapon(p);
     if (weapon === 'powerlaser') {
       game.laserBeam = createLaserBeam(center, p.y);
       return;
@@ -2238,6 +2246,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       updateNotifications(game.notifications, delta);
     }
 
+    updateCockpit();
+
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
       if (game.formation) {
@@ -2262,7 +2272,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         drawAlly(game.ally);
       }
       drawHUD();
-      drawPowerUpIndicators();
+      drawShield();
     }
     
     drawExplosions(game.explosions);

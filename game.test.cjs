@@ -15,8 +15,16 @@ function start(storage = new Map(), AudioContext) {
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
   }, { get: (target, key) => target[key] ?? noop });
+  const lights = {};
+  for (const [, system] of readFileSync('index.html', 'utf8').matchAll(/data-system="(.*?)"/g)) {
+    lights[system] = {
+      dataset: { system },
+      lastElementChild: { textContent: '' },
+      classList: { toggle: (_, lit) => { lights[system].lit = lit; } },
+    };
+  }
   const context = vm.createContext({
-    document: { getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }) },
+    document: { querySelectorAll: () => Object.values(lights), getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }) },
     window: { AudioContext, addEventListener: (event, fn) => { listeners[event] = fn; } },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     performance: { now: () => now },
@@ -32,6 +40,7 @@ function start(storage = new Map(), AudioContext) {
   }
   return {
     game: context.game,
+    lights,
     musicInterval: () => intervalMs,
     key: (key, repeat = false) => listeners.keydown({ key, repeat, preventDefault: noop }),
     blur: listeners.blur,
@@ -346,4 +355,46 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
       assert.equal(game.player.overdriveMs, 0);
     }
   }
+});
+
+test('cockpit reflects effective weapons, shield strength and active play time', () => {
+  const { lights, game, key, frame } = start();
+  const status = key => lights[key].lastElementChild.textContent;
+  frame();
+  assert.ok(lights.normal.lit);
+  assert.equal(Object.values(lights).filter(light => light.lit).length, 1);
+  // Isolate the timers from random drops during the countdown.
+  game.wildcard.passesLeft = 0;
+  game.formation.enemies = [game.formation.enemies[0]];
+  game.formation.speed = 0;
+  game.formation.fireIntervalMs = Infinity;
+  game.player.powerUps.add('multishot');
+  game.player.powerUps.add('shield');
+  game.player.shieldHits = 1;
+  for (const key of ['overdrive', 'ally']) {
+    game.powerUps.push({ ...game.player, type: { key }, vy: 0, pulseTime: 0 });
+  }
+  key(' ');
+  frame();
+  assert.ok(lights.multishot.lit);
+  assert.equal(status('shield'), '2/3');
+  assert.equal(status('overdrive'), '8.0s');
+  assert.equal(status('ally'), '5.0s');
+  key('l');
+  for (let i = 0; i < 20; i++) frame(50);
+  assert.ok(lights.powerlaser.lit);
+  assert.ok(!lights.normal.lit && !lights.multishot.lit);
+  key('p');
+  for (let i = 0; i < 20; i++) frame(50);
+  assert.equal(status('overdrive'), '7.0s');
+  assert.equal(status('ally'), '4.0s');
+  key('p');
+  game.lives = 30;
+  for (let i = 0; i < 80; i++) frame(50);
+  assert.equal(status('ally'), 'OFF');
+  assert.equal(status('overdrive'), '3.0s');
+  key('r');
+  frame();
+  assert.equal(status('overdrive'), 'OFF');
+  assert.ok(lights.normal.lit);
 });
