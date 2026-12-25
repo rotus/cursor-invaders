@@ -119,17 +119,17 @@ h2 {
   gap: .6em;
   align-items: center;
   padding: 0 .6em;
-  border: 1px solid #1a2c42;
+  border: 1px solid #19212b;
   border-radius: 4px;
-  background: #08111e;
-  color: #748496;
+  background: #050a10;
+  color: #797979;
 }
 
 [data-system]::before {
   content: "";
   width: .55em;
   height: .55em;
-  background: #364251;
+  background: #303338;
   border-radius: 50%;
 }
 
