@@ -1,9 +1,6 @@
 /*
   Cyber Defenders — Realistic Cybersecurity Defense Game
-  Theme: Real-world cybersecurity threats with emoji graphics
-  Enemies: 🤖 Bots, 🐛 Worms, 🦠 Viruses, 💀 Malware, 🐴 Trojans, 🔒 Ransomware, 👁️ Spyware, ⚙️ Rootkits
-  Player: Cybersecurity Defender protecting the network
-  Features: Realistic threat visualization with dynamic effects
+  Original pixel sprites and procedural audio.
 */
 
 // Arcade-style font configuration
@@ -27,15 +24,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     initialLives: 3,
     playerSpeed: 280,
     playerShotCooldownMs: 260,
-    playerBulletSpeed: 520,
-    enemyBulletSpeed: 280,
     enemyFireIntervalMs: 1100,
     enemyHorizontalPadding: 24,
     enemyVerticalPadding: 22,
     enemyStartYOffset: 80,
     formationMoveSpeed: 60,
     formationStepDown: 16,
-    maxPlayerBullets: 2,
     maxEnemyBullets: 6,
     framesForFlash: 6,
     explosionDuration: 30,
@@ -163,8 +157,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     return POWERUP_TYPES[0]; // fallback
   }
 
-  function createPowerUpDrop(x, y) {
-    const type = getRandomPowerUp();
+  const wildcardDrops = [
+    { key: 'emp', label: 'EMP', color: '#52edff' },
+    { key: 'overdrive', label: 'OD', color: '#ffca52' },
+  ];
+
+  function createPowerUpDrop(x, y, type = getRandomPowerUp()) {
     return {
       x: x,
       y: y,
@@ -247,7 +245,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   /** Draw a rounded rectangle. */
   function drawRoundedRect(x, y, w, h, r, fill, stroke, alpha = 1) {
     ctx.save();
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha *= alpha;
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -286,7 +284,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const width = 48;
       schedule.ship = {
         x: direction > 0 ? -width : WORLD.width,
-        y: game.boss ? 185 : 102,
+        y: game.boss ? 222 : 102,
         w: width, h: 18,
         vx: direction * 165,
         warningIn: 0,
@@ -312,12 +310,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
     ship.fireIn -= delta;
     if (ship.fireIn <= 0) {
-      game.enemyBullets.push({
-        type: 'missile',
-        x: ship.x + ship.w / 2 - 4, y: ship.y + ship.h,
-        w: 8, h: 16,
-        vx: ship.vx * 0.2, vy: 175,
-      });
+      game.enemyBullets.push(createShot('missile', ship.x + ship.w / 2, ship.y + ship.h, ship.vx * 0.2));
       ship.fireIn += 2.15;
     }
   }
@@ -331,7 +324,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const maxChange = 95 * delta;
       missile.vx += Math.max(-maxChange, Math.min(maxChange, targetSpeed - missile.vx));
     }
-    missile.x += missile.vx * delta;
+
   }
 
   function hitWildcard(bounds, points = 100) {
@@ -339,6 +332,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (!ship || !rectsOverlap(bounds, ship)) return false;
     game.wildcard.ship = null;
     game.score += points;
+    const drop = wildcardDrops[Math.floor(Math.random() * wildcardDrops.length)];
+    const x = Math.max(12, Math.min(WORLD.width - 36, ship.x + ship.w / 2 - 12));
+    game.powerUps.push(createPowerUpDrop(x, ship.y, drop));
     game.explosions.push(createExplosion(ship.x + ship.w / 2, ship.y + ship.h / 2, '#ffae36'));
     audio.playEnemyDestroySound();
     return true;
@@ -388,7 +384,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     audio.playBossAppearSound();
     return {
       x: WORLD.width / 2 - 40,
-      y: 80,
+      y: 126,
       w: 80,
       h: 60,
       health: GAME_RULES.bossHealth,
@@ -418,7 +414,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     // Movement pattern - serpentine/sinusoidal movement
     boss.movePhase += delta * 2;
     boss.x += boss.moveDirection * GAME_RULES.bossMovementSpeed * delta;
-    boss.y = 80 + Math.sin(boss.movePhase) * 30;
+    boss.y = 126 + Math.sin(boss.movePhase) * 30;
 
     // Boundary bouncing
     if (boss.x <= 20 || boss.x >= WORLD.width - boss.w - 20) {
@@ -447,53 +443,22 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const bulletCooldown = GAME_RULES.bossBulletCooldown / rageMultiplier;
     if (nowMs - boss.lastBulletAttackMs > bulletCooldown && 
         (boss.attackPattern === 0 || boss.attackPattern === 2)) {
-      createBossBulletPattern(boss, rageMultiplier);
+      createBossBulletPattern(boss);
       boss.lastBulletAttackMs = nowMs;
     }
   }
 
   function createFireBomb(x, y) {
     audio.playFireBombSound();
-    game.enemyBullets.push({
-      x: x - 8,
-      y: y,
-      w: 16,
-      h: 16,
-      vy: GAME_RULES.enemyBulletSpeed * 0.6, // Slower than normal bullets
-      type: 'firebomb',
-      life: 0,
-      maxLife: 100, // For pulsing animation
-    });
+    game.enemyBullets.push(createShot('firebomb', x, y));
   }
 
-  function createBossBulletPattern(boss, rageMultiplier) {
-    const centerX = boss.x + boss.w / 2;
-    const centerY = boss.y + boss.h;
-    
-    if (boss.isRageMode) {
-      // Rage mode: spray pattern (5 bullets)
-      for (let i = -2; i <= 2; i++) {
-        game.enemyBullets.push({
-          x: centerX + i * 15 - 2,
-          y: centerY,
-          w: 4,
-          h: 8,
-          vy: GAME_RULES.enemyBulletSpeed * 1.2,
-          type: 'dragon',
-        });
-      }
-    } else {
-      // Normal mode: triple shot
-      for (let i = -1; i <= 1; i++) {
-        game.enemyBullets.push({
-          x: centerX + i * 20 - 2,
-          y: centerY,
-          w: 4,
-          h: 8,
-          vy: GAME_RULES.enemyBulletSpeed,
-          type: 'dragon',
-        });
-      }
+  function createBossBulletPattern(boss) {
+    const countPerSide = boss.isRageMode ? 2 : 1;
+    const center = boss.x + boss.w / 2;
+    for (let i = -countPerSide; i <= countPerSide; i++) {
+      game.enemyBullets.push(createShot('dragon', center + i * 10, boss.y + boss.h,
+        i * 68, boss.isRageMode ? 1.15 : 1));
     }
   }
 
@@ -509,7 +474,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       ctx.filter = `hue-rotate(0deg) saturate(150%) brightness(${1 + pulseIntensity})`;
     }
 
-    // Dragon body (main emoji)
+    ctx.shadowColor = boss.isRageMode ? '#ff3548' : '#ffb844';
+    ctx.shadowBlur = 12;
+    // Dragon body
     ctx.font = `${boss.h}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -536,7 +503,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const barWidth = 300;
     const barHeight = 12;
     const barX = (WORLD.width - barWidth) / 2;
-    const barY = 60;
+    const barY = 78;
 
     // Background
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
@@ -568,7 +535,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const bossName = boss.isRageMode ? '🔥 ENRAGED CYBER DRAGON 🔥' : '🐉 CYBER DRAGON BOSS';
-    ctx.fillText(bossName, WORLD.width / 2, barY - 20);
+    ctx.fillText(bossName, WORLD.width / 2, barY - 12);
 
     // Health text
     ctx.font = `8px ${ARCADE_FONT}`;
@@ -879,6 +846,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.wildcard = createWildcardSchedule();
     game.lastEnemyFireMs = 0;
     game.paused = false;
+    audio.syncOutput();
     game.gameOver = false;
     game.gameplayStarted = false; // Reset gameplay tracking
     
@@ -911,8 +879,13 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
+    const haze = ctx.createRadialGradient(580, 300, 10, 580, 300, 420);
+    haze.addColorStop(0, '#41368640');
+    haze.addColorStop(1, '#17203b00');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
     for (const star of stars) {
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillStyle = star.s > 0.45 ? '#b7f4ff' : '#607eaa';
       ctx.beginPath();
       ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
       ctx.fill();
@@ -939,6 +912,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       powerUps: new Set(), // Active power-ups
       shieldHits: 0, // Shield strength
       maxShieldHits: 3,
+      overdriveMs: 0,
+      twinCooldownMs: 0,
     };
   }
 
@@ -985,13 +960,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (ally.cooldownMs > 0) ally.cooldownMs -= delta * 1000;
     
     const shotCooldown = GAME_RULES.playerShotCooldownMs * 1.5; // Slightly slower than player
-    const maxBullets = GAME_RULES.maxPlayerBullets;
-    const canShoot = game.playerBullets.length < maxBullets * 2; // Allow more bullets when ally is active
-    
-    if (ally.cooldownMs <= 0 && canShoot) {
-      const bulletX = ally.x + ally.w / 2 - 2;
-      const bulletY = ally.y - 10;
-      game.playerBullets.push(createBullet(bulletX, bulletY, -GAME_RULES.playerBulletSpeed, true));
+    if (ally.cooldownMs <= 0) {
+      game.playerBullets.push(createShot('ally', ally.x + ally.w / 2, ally.y));
       ally.cooldownMs = shotCooldown;
     }
     
@@ -1001,19 +971,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   function drawAlly(ally) {
     if (!ally.active) return;
     
-    const bodyColor = ally.flashFrames > 0 ? '#fff' : '#00CCFF';
-    const alpha = Math.min(1, ally.timeRemaining / 1000); // Fade out in last second
-    
     ctx.save();
-    ctx.globalAlpha = alpha;
-    
-    // Draw ally body (slightly smaller than player)
-    drawRoundedRect(ally.x, ally.y, ally.w, ally.h, 5, bodyColor, '#1a2a44');
-    
-    // Draw ally weapon
-    ctx.fillStyle = '#1a2a44';
-    ctx.fillRect(ally.x + ally.w / 2 - 4, ally.y - 4, 8, 4);
-    
+    ctx.globalAlpha = Math.min(1, ally.timeRemaining / 1000);
+    drawFighter(ally, '#54cfff');
+
     // Draw time remaining indicator
     const timeBarWidth = ally.w;
     const timeBarHeight = 2;
@@ -1027,37 +988,27 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.restore();
   }
 
-  /** Bullet factory */
-  function createBullet(x, y, vy, isPlayer, bulletType = 'normal') {
-    const bullet = {
-      x,
-      y,
-      w: 4,
-      h: 10,
-      vy,
-      isPlayer,
-      type: bulletType,
-      piercing: false,
-      explosive: false,
-      damage: 1, // Base damage
-      color: isPlayer ? '#62E9A6' : '#FF6B6B',
+  // Speeds are pixels per second. Positive vertical speeds travel toward the player.
+  const shotTypes = {
+    normal:    { w: 4, h: 12, vy: -520, color: '#59ffbf', damage: 1 },
+    ally:      { w: 4, h: 9,  vy: -480, color: '#54cfff', damage: 1 },
+    plasma:    { w: 6, h: 12, vy: -550, color: '#ffcb53', damage: 1 },
+    piercing:  { w: 5, h: 16, vy: -600, color: '#ff71f5', damage: 2, piercing: true },
+    explosive: { w: 9, h: 9,  vy: -410, color: '#ff993b', damage: 3, explosive: true },
+    dart:      { w: 6, h: 12, vy: 280, color: '#ff5269' },
+    wave:      { w: 9, h: 9,  vy: 225, color: '#d38aff' },
+    dragon:    { w: 7, h: 12, vy: 300, color: '#ff682f' },
+    firebomb:  { w: 16, h: 16, vy: 168, color: '#ff5200' },
+    missile:   { w: 8, h: 16, vy: 175, color: '#ff4757' },
+  };
+
+  function createShot(type, centerX, muzzleY, vx = 0, speedScale = 1) {
+    const spec = shotTypes[type];
+    return {
+      ...spec, type, vx, vy: spec.vy * speedScale, life: 0,
+      x: centerX - spec.w / 2,
+      y: muzzleY - (spec.vy < 0 ? spec.h : 0),
     };
-
-    // Modify bullet based on type
-    if (bulletType === 'piercing') {
-      bullet.color = '#FF69B4';
-      bullet.w = 5;
-      bullet.h = 15;
-      bullet.piercing = true;
-    } else if (bulletType === 'explosive') {
-      bullet.color = '#FF4500';
-      bullet.w = 6;
-      bullet.h = 8;
-      bullet.explosive = true;
-    }
-    // Normal bullets keep default size and green color
-
-    return bullet;
   }
 
   /** Enemy factory */
@@ -1076,6 +1027,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   /** Enemy formation */
   function createFormation(wave) {
+    const progress = Math.min(1, (wave - 1) / (GAME_RULES.bossWave - 2));
     const cols = Math.min(11, 7 + Math.floor(wave / 2));
     const rows = Math.min(6, 3 + Math.floor((wave + 1) / 2));
     const paddingX = GAME_RULES.enemyHorizontalPadding;
@@ -1096,7 +1048,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     return {
       enemies,
       direction: 1,
-      speed: GAME_RULES.formationMoveSpeed + wave * 3,
+      speed: GAME_RULES.formationMoveSpeed + 3 + progress * 72,
+      fireIntervalMs: GAME_RULES.enemyFireIntervalMs - progress * 600,
+      shotSpeedScale: 1 + progress * 0.28,
+      shotsFired: 0,
       stepDownPending: false,
     };
   }
@@ -1161,41 +1116,27 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   /** UI drawing */
   function drawHUD() {
-    ctx.textAlign = "left";
-    ctx.fillStyle = 'rgba(10,20,40,0.7)';
-    drawRoundedRect(12, 10, WORLD.width - 24, 50, 8, 'rgba(10,20,40,0.55)', '#1a2a44');
-    ctx.fillStyle = '#DDE7FF';
-    ctx.font = `10px ${ARCADE_FONT}`;
+    ctx.save();
     ctx.textBaseline = 'middle';
-
-    // Simplified score display to prevent wrapping
-    const left = `${game.score.toLocaleString()}`;
-    const center = `WAVE ${game.wave}`;
-    const soundIcon = game.soundEnabled ? '🔊' : '🔇';
-    const right = `LIVES: ${game.lives} | ${soundIcon}`;
-
-    // Score label and value
-    ctx.fillStyle = '#FFFF00'; // Arcade yellow for score
-    ctx.fillText('SCORE', 32, 17);
-    ctx.fillStyle = '#FFFFFF'; // White for score value  
-    ctx.fillText(left, 32, 32);
-    
-    // High score in top right corner
-    ctx.fillStyle = '#FFFF00'; // Arcade yellow
-    ctx.fillText('HI-SCORE', WORLD.width - 120, 17);
-    ctx.fillStyle = '#FFFFFF'; // White for value
-    const hiScoreText = game.highScore.toLocaleString();
-    const hiScoreX = WORLD.width - 32 - ctx.measureText(hiScoreText).width;
-    ctx.fillText(hiScoreText, hiScoreX, 32);
-    
-    // Wave in center
-    ctx.fillStyle = '#00FFFF'; // Cyan for wave
-    const centerX = WORLD.width / 2 - ctx.measureText(center).width / 2;
-    ctx.fillText(center, centerX, 27);
-    
-    // Lives in bottom left area
-    ctx.fillStyle = '#FF6600'; // Orange for lives
-    ctx.fillText(right, 32, 47);
+    ctx.fillStyle = '#081427';
+    ctx.fillRect(0, 0, WORLD.width, 54);
+    ctx.fillStyle = '#244362';
+    ctx.fillRect(0, 53, WORLD.width, 1);
+    function stat(x, label, value, color, align = 'left') {
+      ctx.textAlign = align;
+      ctx.font = `8px ${ARCADE_FONT}`;
+      ctx.fillStyle = '#91accb';
+      ctx.fillText(label, x, 15);
+      ctx.font = `13px ${ARCADE_FONT}`;
+      ctx.fillStyle = color;
+      ctx.fillText(value, x, 35);
+    }
+    stat(22, 'SCORE', game.score.toLocaleString(), '#64ffc4');
+    stat(168, 'LIVES', String(game.lives), '#ff836d');
+    stat(400, 'WAVE', String(game.wave).padStart(2, '0'), '#59e7ff', 'center');
+    stat(620, 'SOUND', game.paused || !game.soundEnabled ? 'OFF' : 'ON', '#b9b3ff', 'center');
+    stat(778, 'HI-SCORE', game.highScore.toLocaleString(), '#ffda70', 'right');
+    ctx.restore();
   }
 
   function drawBanner(text, subtext) {
@@ -1226,201 +1167,102 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Rendering helpers */
+  function drawFighter(ship, color) {
+    const x = Math.round(ship.x + ship.w / 2);
+    const y = Math.round(ship.y);
+    const flame = 4 + Math.round(3 * Math.sin(game.elapsedMs * 0.028));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ship.w / 50, ship.h / 20);
+    ctx.fillStyle = ship.flashFrames > 0 ? '#fff' : color;
+    ctx.fillRect(-3, -5, 6, 24);
+    ctx.fillRect(-7, 3, 14, 14);
+    ctx.fillRect(-16, 9, 32, 8);
+    ctx.fillRect(-24, 13, 48, 5);
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = color;
+      ctx.fillRect(side * 21 - 3, 5, 6, 15);
+      ctx.fillStyle = '#173450';
+      ctx.fillRect(side * 12 - 4, 13, 8, 6);
+      ctx.fillStyle = '#55dfff';
+      ctx.fillRect(side * 12 - 3, 19, 6, flame);
+      ctx.fillStyle = '#f4ffea';
+      ctx.fillRect(side * 12 - 2, 19, 4, 3);
+      if (ship.overdriveMs > 0) {
+        ctx.fillStyle = '#ffce56';
+        ctx.fillRect(side * 21 - 2, -3, 4, 13);
+      }
+    }
+    ctx.fillStyle = '#123056';
+    ctx.fillRect(-4, 5, 8, 9);
+    ctx.fillStyle = '#e2ffff';
+    ctx.fillRect(-2, 4, 4, 6);
+    ctx.restore();
+  }
+
   function drawPlayer() {
     const p = game.player;
-    let bodyColor = p.flashFrames > 0 ? '#fff' : '#62E9A6';
-    
-    // Add visual effect for rapid fire
-    if (p.powerUps.has('rapidfire')) {
-      // Pulsing yellow glow for rapid fire
-      const pulse = 0.8 + Math.sin(performance.now() * 0.02) * 0.2;
-      ctx.save();
-      ctx.shadowColor = '#FFFF00';
-      ctx.shadowBlur = 15 * pulse;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      bodyColor = p.flashFrames > 0 ? '#fff' : '#AAFF62'; // Slightly yellow-green tint
-    }
-    
-    drawRoundedRect(p.x, p.y, p.w, p.h, 6, bodyColor, '#1a2a44');
-    ctx.fillStyle = '#1a2a44';
-    ctx.fillRect(p.x + p.w / 2 - 6, p.y - 6, 12, 6);
-    
-    if (p.powerUps.has('rapidfire')) {
-      ctx.restore();
-      
-      // Add lightning bolts around the player for rapid fire
-      ctx.save();
-      ctx.strokeStyle = '#FFFF00';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.7;
-      
-      const time = performance.now() * 0.01;
-      for (let i = 0; i < 4; i++) {
-        const angle = (i / 4) * Math.PI * 2 + time;
-        const x1 = p.x + p.w/2 + Math.cos(angle) * 35;
-        const y1 = p.y + p.h/2 + Math.sin(angle) * 35;
-        const x2 = p.x + p.w/2 + Math.cos(angle) * 45;
-        const y2 = p.y + p.h/2 + Math.sin(angle) * 45;
-        
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    drawFighter(p, p.powerUps.has('rapidfire') ? '#ceff67' : '#50f7bb');
   }
 
   function drawBullet(b) {
     if (b.type === 'missile') return drawMissile(b);
-    if (b.explosive) {
-      // Draw explosive bullet with special pulsing effect and spark trail
-      ctx.save();
-      
-      const time = performance.now() * 0.01;
-      const pulse = 1 + Math.sin(time * 2) * 0.3;
-      
-      // Glowing orange/red gradient background
-      ctx.shadowColor = b.color;
-      ctx.shadowBlur = 15 * pulse;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Draw pulsing explosive core
-      const coreSize = Math.max(b.w, b.h) * pulse;
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      
-      // Core explosive charge
-      ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, coreSize / 2, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // Inner bright core
-      ctx.fillStyle = '#FFFF88';
-      ctx.beginPath();
-      ctx.arc(cx, cy, coreSize / 4, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // Spark effects around the bullet
-      for (let i = 0; i < 4; i++) {
-        const angle = time + (i * Math.PI / 2);
-        const sparkX = cx + Math.cos(angle) * (coreSize * 0.8);
-        const sparkY = cy + Math.sin(angle) * (coreSize * 0.8);
-        const sparkSize = 2 + Math.sin(time * 3 + i) * 1;
-        
-        ctx.fillStyle = '#FFAA00';
+    ctx.save();
+    ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+    ctx.rotate(Math.atan2(b.vx || 0, -b.vy));
+    ctx.fillStyle = b.color;
+    ctx.shadowColor = b.color;
+    ctx.shadowBlur = 7;
+    const radius = b.w / 2;
+    const half = b.h / 2;
+    if (b.type === 'wave' || b.type === 'explosive' || b.type === 'firebomb') {
+      ctx.rotate(game.elapsedMs * 0.005);
+      ctx.fillRect(-radius, -radius, b.w, b.w);
+      ctx.fillStyle = '#fff2cd';
+      ctx.fillRect(-radius / 2, -radius / 2, radius, radius);
+      if (b.type === 'wave') {
+        ctx.strokeStyle = b.color;
         ctx.beginPath();
-        ctx.arc(sparkX, sparkY, sparkSize, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(0, 0, radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.fillRect(-1, radius + 1, 2, 3);
+        }
       }
-      
-      ctx.restore();
-    } else if (b.type === 'piercing') {
-      // Draw piercing bullet as a sharp arrow-like projectile
-      ctx.save();
-      ctx.shadowColor = b.color;
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Draw arrow shape
-      ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.moveTo(b.x + b.w/2, b.y); // Top point
-      ctx.lineTo(b.x + b.w, b.y + b.h * 0.3); // Right side
-      ctx.lineTo(b.x + b.w * 0.8, b.y + b.h * 0.4); // Right notch
-      ctx.lineTo(b.x + b.w * 0.8, b.y + b.h); // Right bottom
-      ctx.lineTo(b.x + b.w * 0.2, b.y + b.h); // Left bottom
-      ctx.lineTo(b.x + b.w * 0.2, b.y + b.h * 0.4); // Left notch
-      ctx.lineTo(b.x, b.y + b.h * 0.3); // Left side
-      ctx.closePath();
-      ctx.fill();
-      
-      // Bright center line
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(b.x + b.w/2 - 1, b.y, 2, b.h);
-      
-      ctx.restore();
-    } else if (b.type === 'firebomb') {
-      // Draw fire bomb with explosive fiery effect
-      ctx.save();
-      
-      const pulse = 1 + Math.sin(b.life * 0.2) * 0.4;
-      
-      // Outer fire glow
-      ctx.shadowColor = '#FF4500';
-      ctx.shadowBlur = 20 * pulse;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Fire bomb core
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      
-      // Outer flame ring
-      ctx.fillStyle = '#FF6600';
-      ctx.beginPath();
-      ctx.arc(cx, cy, (b.w / 2) * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // Inner hot core
-      ctx.fillStyle = '#FFAA00';
-      ctx.beginPath();
-      ctx.arc(cx, cy, (b.w / 3) * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      
-      // Center explosive core
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(cx, cy, (b.w / 6), 0, Math.PI * 2);
-      ctx.fill();
-      
-      // Fire particles
-      for (let i = 0; i < 6; i++) {
-        const angle = (i / 6) * Math.PI * 2 + b.life * 0.1;
-        const radius = (b.w / 2) * (1 + pulse * 0.3);
-        const px = cx + Math.cos(angle) * radius;
-        const py = cy + Math.sin(angle) * radius;
-        
-        ctx.fillStyle = Math.random() > 0.5 ? '#FF4500' : '#FFAA00';
-        ctx.beginPath();
-        ctx.arc(px, py, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      
-      ctx.restore();
-    } else if (b.type === 'dragon') {
-      // Dragon bullets - menacing dark projectiles with red energy
-      ctx.save();
-      
-      ctx.shadowColor = '#FF0000';
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Dark bullet body
-      ctx.fillStyle = '#660000';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      
-      // Red energy core
-      ctx.fillStyle = '#FF0000';
-      ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-      
-      // Bright center line
-      ctx.fillStyle = '#FFAA00';
-      ctx.fillRect(b.x + b.w/2 - 0.5, b.y, 1, b.h);
-      
-      ctx.restore();
     } else {
-      // Normal bullet - clean rounded rectangle
-    drawRoundedRect(b.x, b.y, b.w, b.h, 2, b.color, '#1a2a44');
+      ctx.globalAlpha = 0.36;
+      ctx.fillRect(-radius / 2, 0, radius, b.h * 1.45);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(-radius, -half + 2, b.w, b.h - 2);
+      if (b.vy > 0 || b.type === 'piercing') {
+        ctx.beginPath();
+        ctx.moveTo(0, -half - 2);
+        ctx.lineTo(-radius - 2, 1);
+        ctx.lineTo(radius + 2, 1);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-1, -half, 2, b.h - 3);
     }
+    ctx.restore();
   }
 
   function drawPowerUp(p) {
+    if (p.type.label) {
+      ctx.save();
+      ctx.shadowColor = p.type.color;
+      ctx.shadowBlur = 9 + 4 * Math.sin(p.pulseTime * 0.15);
+      drawRoundedRect(p.x - 5, p.y, 34, 24, 4, '#10142a', p.type.color);
+      ctx.fillStyle = p.type.color;
+      ctx.font = `9px ${ARCADE_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.type.label, p.x + 12, p.y + 13);
+      ctx.restore();
+      return;
+    }
     // Pulsing effect
     const pulseScale = 1 + Math.sin(p.pulseTime * 0.1) * 0.2;
     const size = Math.min(p.w, p.h) * pulseScale;
@@ -1482,10 +1324,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.notifications = [{
       text,
       x: WORLD.width / 2,
-      y: 145,
+      y: 27,
       color: color,
       alpha: 1.0,
-      scale: 1.3, // Slightly larger for better visibility
       life: 180, // frames (about 3 seconds at 60fps) - longer duration
       maxLife: 180,
     }];
@@ -1496,11 +1337,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const notification = notifications[i];
       notification.life -= delta * 60;
       
-      // Fade out and scale down over time
+      // Fade in place inside the HUD
       const lifePercent = notification.life / notification.maxLife;
       notification.alpha = Math.max(0, lifePercent);
-      notification.scale = 1.2 + (1 - lifePercent) * 0.3; // Grow slightly as it fades
-      notification.y -= delta * 10; // Float upward
       
       if (notification.life <= 0) {
         notifications.splice(i, 1);
@@ -1514,12 +1353,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       ctx.globalAlpha = notification.alpha;
       
       // Set font first to measure text correctly
-      ctx.font = `${16 * notification.scale}px ${ARCADE_FONT}`;
+      ctx.font = `10px ${ARCADE_FONT}`;
       
       // Draw background box for better readability
       const textMetrics = ctx.measureText(notification.text);
-      const boxWidth = Math.min(WORLD.width - 20, textMetrics.width + 40);
-      const boxHeight = 45;
+      const boxWidth = Math.min(344, textMetrics.width + 40);
+      const boxHeight = 38;
       
       drawRoundedRect(
         notification.x - boxWidth/2, 
@@ -1548,351 +1387,71 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function drawPowerUpIndicators() {
-    if (game.player.powerUps.size === 0 && !game.player.powerUps.has('shield')) return;
-    
-    const startX = 20;
-    const startY = 60;
-    let index = 0;
-    
-    // Calculate total width including shield counter
-    let totalWidth = game.player.powerUps.size * 35;
-    if (game.player.powerUps.has('shield')) {
-      totalWidth += 80; // Extra space for shield counter
-    }
-    
-    // Background for power-up indicators
-    if (totalWidth > 0) {
-      drawRoundedRect(startX - 5, startY - 5, totalWidth + 10, 35, 6, 'rgba(10,20,40,0.8)', '#1a2a44');
-    }
-    
-    for (const powerUpKey of game.player.powerUps) {
-      const powerUpType = POWERUP_TYPES.find(p => p.key === powerUpKey);
-      if (powerUpType) {
-        const x = startX + index * 35;
-        const y = startY;
-        
-        // Draw mini power-up icon
-        ctx.font = `20px ${ICON_FONT}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = powerUpType.color;
-        ctx.fillText(powerUpType.emoji, x + 12, y + 12);
-        
-        index++;
-      }
-    }
-    
-    // Shield counter and visual indicator
-    if (game.player.powerUps.has('shield')) {
-      const shieldX = startX + index * 35;
-      const shieldY = startY;
-      const shieldStrength = (game.player.maxShieldHits - game.player.shieldHits) / game.player.maxShieldHits;
-      const hitsRemaining = game.player.maxShieldHits - game.player.shieldHits;
-      
-      // Shield icon with counter
-      ctx.font = `16px ${ICON_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#4169E1';
-      ctx.fillText('🛡️', shieldX + 12, shieldY + 8);
-      
-      // Shield counter text
-      ctx.font = `8px ${ARCADE_FONT}`;
-      ctx.fillStyle = hitsRemaining > 1 ? '#4169E1' : '#FF6B6B'; // Red when only 1 hit left
-      ctx.fillText(`${hitsRemaining}`, shieldX + 12, shieldY + 20);
-      
-      // Shield aura around player
-      if (game.player.shieldHits < game.player.maxShieldHits) {
-        ctx.save();
-        ctx.fillStyle = `rgba(65, 105, 225, ${shieldStrength * 0.3})`;
-        ctx.strokeStyle = '#4169E1';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(game.player.x + game.player.w/2, game.player.y + game.player.h/2, 30, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-  }
-
-  function drawEnemy(e) {
-    const stroke = '#1a2036';
-    const main = e.flashFrames > 0 ? '#ffffff' : e.type.color;
-    const secondary = e.flashFrames > 0 ? '#cccccc' : e.type.secondaryColor;
-    const cx = e.x + e.w / 2;
-    const cy = e.y + e.h / 2;
-
+    const p = game.player;
     ctx.save();
-    
-    // Background glow effect for realism
-    if (e.flashFrames === 0) {
-      ctx.shadowColor = main;
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `9px ${ARCADE_FONT}`;
+    ctx.fillStyle = '#92bace';
+    ctx.fillRect(20, 574, 760, 1);
+    const active = POWERUP_TYPES.filter(type => p.powerUps.has(type.key));
+    const weapon = active.find(type => primaryWeapons.includes(type.key));
+    ctx.fillStyle = weapon?.color ?? '#50f7bb';
+    ctx.fillText(weapon ? weapon.name.toUpperCase() : 'PULSE', 24, 588);
+    let x = 188;
+    for (const type of active) {
+      if (type === weapon || type.key === 'shield') continue;
+      ctx.fillStyle = type.color;
+      ctx.fillText(type.name.toUpperCase(), x, 588);
+      x += ctx.measureText(type.name).width + 18;
     }
-    
-    // Draw different graphics based on enemy type
-    switch (e.type.key) {
-      case 'bot':
-        drawRealisticBot(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'worm':
-        drawRealisticWorm(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'virus':
-        drawRealisticVirus(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'malware':
-        drawRealisticMalware(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'trojan':
-        drawRealisticTrojan(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'ransomware':
-        drawRealisticRansomware(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'spyware':
-        drawRealisticSpyware(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      case 'rootkit':
-        drawRealisticRootkit(e.x, e.y, e.w, e.h, main, secondary, stroke);
-        break;
-      default:
-        drawRoundedRect(e.x, e.y, e.w, e.h, 5, main, stroke);
+    if (p.overdriveMs > 0) {
+      ctx.fillStyle = '#ffce56';
+      ctx.fillText(`OD ${Math.ceil(p.overdriveMs / 1000)}s`, 574, 588);
     }
-    
+    if (p.powerUps.has('shield')) {
+      ctx.strokeStyle = '#65cdff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x + p.w / 2, p.y + p.h / 2, 29, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#65cdff';
+      ctx.fillText('SHIELD', 669, 588);
+      for (let i = 0; i < p.maxShieldHits - p.shieldHits; i++) ctx.fillRect(735 + i * 14, 583, 10, 9);
+    }
     ctx.restore();
   }
 
-  // Realistic Bot - Robot emoji with circuit details
-  function drawRealisticBot(x, y, w, h, main, secondary, stroke) {
-    // Background with metallic gradient
-    const gradient = ctx.createRadialGradient(x + w/2, y + h/2, 0, x + w/2, y + h/2, w/2);
-    gradient.addColorStop(0, main);
-    gradient.addColorStop(1, secondary);
-    drawRoundedRect(x, y, w, h, 6, gradient, stroke);
-    
-    // Robot emoji as base
-    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFD700';
-    ctx.fillText('🤖', x + w/2, y + h/2);
-    
-    // Circuit overlay
-    ctx.strokeStyle = '#00FFFF';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 2, y + h/3);
-    ctx.lineTo(x + w - 2, y + h/3);
-    ctx.moveTo(x + 2, y + 2*h/3);
-    ctx.lineTo(x + w - 2, y + 2*h/3);
-    ctx.stroke();
-  }
+  // Each row is a 9-bit silhouette. The lower row alternates with the engine pulse.
+  const sprites = {
+    bot:        [0x044, 0x0fe, 0x1ff, 0x155, 0x1ff, 0x0ba, 0x082],
+    worm:       [0x180, 0x0c3, 0x067, 0x03d, 0x01f, 0x067, 0x0c0],
+    virus:      [0x092, 0x054, 0x0fe, 0x1bb, 0x0fe, 0x054, 0x092],
+    malware:    [0x07c, 0x0fe, 0x1ff, 0x111, 0x0ee, 0x07c, 0x054],
+    trojan:     [0x066, 0x07e, 0x0ee, 0x1fe, 0x184, 0x03e, 0x07f],
+    ransomware: [0x038, 0x044, 0x044, 0x0fe, 0x0ee, 0x0ee, 0x0fe],
+    spyware:    [0x010, 0x07c, 0x0c6, 0x193, 0x0c6, 0x07c, 0x010],
+    rootkit:    [0x010, 0x0d6, 0x07c, 0x1c7, 0x07c, 0x0d6, 0x010],
+  };
 
-  // Realistic Worm - Bug emoji with digital trail
-  function drawRealisticWorm(x, y, w, h, main, secondary, stroke) {
-    // Digital trail effect
-    for (let i = 0; i < 3; i++) {
-      const alpha = 0.6 - i * 0.2;
-      const offsetX = i * 2;
-      ctx.globalAlpha = alpha;
-      drawRoundedRect(x - offsetX, y, w, h, 4, main, stroke);
-    }
-    ctx.globalAlpha = 1;
-    
-    // Main body
-    drawRoundedRect(x, y, w, h, 4, secondary, stroke);
-    
-    // Bug emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🐛', x + w/2, y + h/2);
-    
-    // Digital particles
-    ctx.fillStyle = main;
-    for (let i = 0; i < 3; i++) {
-      const px = x + w + 2 + i * 3;
-      const py = y + h/2 + (Math.sin(performance.now() * 0.01 + i) * 3);
-      ctx.fillRect(px, py, 1, 1);
-    }
-  }
-
-  // Realistic Virus - Microbe emoji with infection aura
-  function drawRealisticVirus(x, y, w, h, main, secondary, stroke) {
-    const centerX = x + w/2;
-    const centerY = y + h/2;
-    
-    // Infection aura (pulsing effect)
-    const pulseScale = 1 + Math.sin(performance.now() * 0.005) * 0.1;
-    const auraRadius = Math.min(w, h) / 2 * pulseScale;
-    const auraGradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, auraRadius);
-    auraGradient.addColorStop(0, main + '80');
-    auraGradient.addColorStop(1, main + '00');
-    ctx.fillStyle = auraGradient;
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, auraRadius, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Main body
-    drawRoundedRect(x, y, w, h, 8, secondary, stroke);
-    
-    // Microbe emoji
-    ctx.font = `${Math.min(w, h) * 0.9}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🦠', centerX, centerY);
-  }
-
-  // Realistic Malware - Skull emoji with corruption effect
-  function drawRealisticMalware(x, y, w, h, main, secondary, stroke) {
-    // Corrupted background with glitch effect
-    ctx.fillStyle = main;
-    for (let i = 0; i < 5; i++) {
-      const glitchX = x + Math.random() * 4 - 2;
-      const glitchY = y + Math.random() * 4 - 2;
-      const glitchW = w + Math.random() * 4 - 2;
-      const glitchH = h + Math.random() * 4 - 2;
-      drawRoundedRect(glitchX, glitchY, glitchW, glitchH, 4, main + '40', stroke);
-    }
-    
-    // Main body
-    drawRoundedRect(x, y, w, h, 5, secondary, stroke);
-    
-    // Skull emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('💀', x + w/2, y + h/2);
-    
-    // Warning symbols around
-    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
-    ctx.fillText('⚠️', x + w - 4, y + 4);
-  }
-
-  // Realistic Trojan - Horse emoji with deceptive appearance
-  function drawRealisticTrojan(x, y, w, h, main, secondary, stroke) {
-    // Gift box background (deceptive appearance)
-    const gradient = ctx.createLinearGradient(x, y, x, y + h);
-    gradient.addColorStop(0, '#FFD700');
-    gradient.addColorStop(1, main);
-    drawRoundedRect(x, y, w, h, 6, gradient, stroke);
-    
-    // Horse emoji
-    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🐴', x + w/2, y + h/2);
-    
-    // Hidden danger indicator
-    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
-    ctx.fillText('🎁', x + 2, y + h - 8);
-    
-    // Suspicious glow
-    ctx.strokeStyle = '#FF0000';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 2]);
-    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    ctx.setLineDash([]);
-  }
-
-  // Realistic Ransomware - Lock emoji with money demand
-  function drawRealisticRansomware(x, y, w, h, main, secondary, stroke) {
-    // Dark threatening background
-    const gradient = ctx.createRadialGradient(x + w/2, y + h/2, 0, x + w/2, y + h/2, w/2);
-    gradient.addColorStop(0, '#330000');
-    gradient.addColorStop(1, main);
-    drawRoundedRect(x, y, w, h, 4, gradient, stroke);
-    
-    // Lock emoji
-    ctx.font = `${Math.min(w, h) * 0.6}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🔒', x + w/2, y + h/2 - 2);
-    
-    // Money demand indicator
-    ctx.font = `${Math.min(w, h) * 0.25}px ${ICON_FONT}`;
-    ctx.fillText('💰', x + w - 6, y + h - 6);
-    
-    // Warning border
-    ctx.strokeStyle = '#FF0000';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([3, 3]);
-    ctx.strokeRect(x, y, w, h);
-    ctx.setLineDash([]);
-  }
-
-  // Realistic Spyware - Eye emoji with surveillance effect
-  function drawRealisticSpyware(x, y, w, h, main, secondary, stroke) {
-    // Surveillance gradient background
-    const gradient = ctx.createRadialGradient(x + w/2, y + h/2, 0, x + w/2, y + h/2, w/2);
-    gradient.addColorStop(0, secondary);
-    gradient.addColorStop(1, main);
-    drawRoundedRect(x, y, w, h, 8, gradient, stroke);
-    
-    // Eye emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('👁️', x + w/2, y + h/2);
-    
-    // Scanning lines effect
-    ctx.strokeStyle = '#00FF00';
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.7;
-    for (let i = 0; i < 3; i++) {
-      const lineY = y + (i + 1) * h / 4;
-      ctx.beginPath();
-      ctx.moveTo(x, lineY);
-      ctx.lineTo(x + w, lineY);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    
-    // Privacy breach indicator
-    ctx.font = `${Math.min(w, h) * 0.25}px ${ICON_FONT}`;
-    ctx.fillText('📡', x + 2, y + 6);
-  }
-
-  // Realistic Rootkit - Gear emoji with system infiltration
-  function drawRealisticRootkit(x, y, w, h, main, secondary, stroke) {
-    // System-level background with matrix effect
-    drawRoundedRect(x, y, w, h, 3, main, stroke);
-    
-    // Matrix-like background pattern
-    ctx.fillStyle = secondary + '30';
-    for (let i = 0; i < w; i += 3) {
-      for (let j = 0; j < h; j += 4) {
-        if (Math.random() > 0.7) {
-          ctx.fillRect(x + i, y + j, 1, 2);
+  function drawEnemy(e) {
+    const rows = sprites[e.type.key];
+    const pixel = Math.floor(e.w / 9);
+    const x = Math.round(e.x + (e.w - 9 * pixel) / 2);
+    const y = Math.round(e.y + (e.h - 7 * pixel) / 2);
+    const pulse = Math.sin(game.elapsedMs * 0.007 + e.x * 0.02);
+    ctx.fillStyle = e.type.color + '18';
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+    for (let row = 0; row < rows.length; row++) {
+      ctx.fillStyle = row === 0 ? '#ecffff' : row < 5 ? e.type.color : e.type.secondaryColor;
+      for (let col = 0; col < 9; col++) {
+        if (rows[row] & (1 << (8 - col))) {
+          ctx.fillRect(x + col * pixel, y + row * pixel, pixel, pixel);
         }
       }
     }
-    
-    // Gear emoji (system component)
-    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚙️', x + w/2, y + h/2);
-    
-    // Root access indicator
-    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
-    ctx.fillText('🔓', x + w - 8, y + 4);
-    
-    // System infiltration lines
-    ctx.strokeStyle = secondary;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([1, 2]);
-    ctx.beginPath();
-    ctx.moveTo(x, y + h/2);
-    ctx.lineTo(x + w, y + h/2);
-    ctx.moveTo(x + w/2, y);
-    ctx.lineTo(x + w/2, y + h);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.fillStyle = e.type.color;
+    ctx.fillRect(x + 3 * pixel, y + 7 * pixel + 1, 3 * pixel, 1.5 + pulse);
   }
 
   /** Input -> Player updates */
@@ -1907,17 +1466,25 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     p.x += move * currentSpeed * delta;
     p.x = Math.max(10, Math.min(WORLD.width - p.w - 10, p.x));
 
+    if (p.overdriveMs > 0) {
+      p.twinCooldownMs -= delta * 1000;
+      if (p.twinCooldownMs <= 0) {
+        for (const side of [-1, 1]) {
+          game.playerBullets.push(createShot('plasma', p.x + p.w / 2 + side * 20, p.y, side * 35));
+        }
+        p.twinCooldownMs += 320;
+      }
+      p.overdriveMs = Math.max(0, p.overdriveMs - delta * 1000);
+    }
+
     if (p.cooldownMs > 0) p.cooldownMs -= delta * 1000;
 
     // Adjust shooting cooldown based on power-ups
     let shotCooldown = GAME_RULES.playerShotCooldownMs;
     if (p.powerUps.has('rapidfire')) shotCooldown *= 0.5;
 
-    const maxBullets = p.powerUps.has('tripleshot') || p.powerUps.has('multishot') ? 
-                     GAME_RULES.maxPlayerBullets * 2 : GAME_RULES.maxPlayerBullets;
-    const canShoot = game.playerBullets.length < maxBullets;
-    
-    if ((pressedKeys.has(' ') || pressedKeys.has('space')) && p.cooldownMs <= 0 && canShoot) {
+    // Cooldowns govern each weapon independently of wingman and twin shots.
+    if (pressedKeys.has(' ') && p.cooldownMs <= 0) {
       shootPlayerBullets();
       p.cooldownMs = shotCooldown;
       audio.playShootSound();
@@ -1926,49 +1493,28 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     if (p.flashFrames > 0) p.flashFrames -= delta * 60;
   }
 
+  const primaryWeapons = ['powerlaser', 'piercing', 'explosive'];
+
+  function equipWeapon(player, key) {
+    for (const weapon of primaryWeapons) player.powerUps.delete(weapon);
+    player.powerUps.add(key);
+  }
+
   function shootPlayerBullets() {
     const p = game.player;
-    const bulletSpeed = -GAME_RULES.playerBulletSpeed;
-    
-    // Handle laser weapon separately - creates beam instead of bullets
-    if (p.powerUps.has('powerlaser')) {
-      const laserX = p.x + p.w / 2;
-      const laserY = p.y;
-      game.laserBeam = createLaserBeam(laserX, laserY);
-      return; // Don't create bullets for laser
+    const center = p.x + p.w / 2;
+    const weapon = primaryWeapons.find(key => p.powerUps.has(key)) ?? 'normal';
+    if (weapon === 'powerlaser') {
+      game.laserBeam = createLaserBeam(center, p.y);
+      return;
     }
-    
-    // Determine bullet type for non-laser weapons
-    let bulletType = 'normal';
-    if (p.powerUps.has('piercing')) bulletType = 'piercing';
-    else if (p.powerUps.has('explosive')) bulletType = 'explosive';
 
-    if (p.powerUps.has('multishot')) {
-      // Star burst pattern - 5 directions
-      const angles = [-0.8, -0.4, 0, 0.4, 0.8];
-      for (const angle of angles) {
-        const bulletX = p.x + p.w / 2 - 2;
-        const bulletY = p.y - 10;
-        const bullet = createBullet(bulletX, bulletY, bulletSpeed, true, bulletType);
-        bullet.vx = Math.sin(angle) * Math.abs(bulletSpeed) * 0.5;
-        bullet.vy = Math.cos(angle) * bulletSpeed;
-        game.playerBullets.push(bullet);
-      }
-    } else if (p.powerUps.has('tripleshot')) {
-      // Three bullets spread
-      const spread = 0.3;
-      for (let i = -1; i <= 1; i++) {
-        const bulletX = p.x + p.w / 2 - 2 + i * 8;
-        const bulletY = p.y - 10;
-        const bullet = createBullet(bulletX, bulletY, bulletSpeed, true, bulletType);
-        bullet.vx = i * spread * Math.abs(bulletSpeed) * 0.3;
-        game.playerBullets.push(bullet);
-      }
-    } else {
-      // Single bullet
-      const bulletX = p.x + p.w / 2 - 2;
-      const bulletY = p.y - 10;
-      game.playerBullets.push(createBullet(bulletX, bulletY, bulletSpeed, true, bulletType));
+    const spread = p.powerUps.has('multishot') ? 2 : p.powerUps.has('tripleshot') ? 1 : 0;
+    const angleStep = spread === 2 ? 0.21 : 0.12;
+    for (let i = -spread; i <= spread; i++) {
+      const angle = i * angleStep;
+      const vx = Math.sin(angle) * Math.abs(shotTypes[weapon].vy);
+      game.playerBullets.push(createShot(weapon, center + i * 5, p.y, vx, Math.cos(angle)));
     }
   }
 
@@ -1983,7 +1529,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const minX = Math.min(...alive.map((e) => e.x));
     const maxX = Math.max(...alive.map((e) => e.x + e.w));
     const leftBound = 10;
-       const rightBound = WORLD.width - 10;
+    const rightBound = WORLD.width - 10;
 
     const speedBoost = Math.max(1, 1 + (1 - alive.length / f.enemies.length) * 0.9);
     const dx = f.direction * f.speed * speedBoost * delta;
@@ -2003,7 +1549,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
 
     // Enemy fire logic
-    if (nowMs - game.lastEnemyFireMs > GAME_RULES.enemyFireIntervalMs) {
+    if (nowMs - game.lastEnemyFireMs >= f.fireIntervalMs) {
       const columns = new Map();
       for (const e of alive) {
         const col = Math.round(e.x / 40);
@@ -2013,9 +1559,14 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const shooters = Array.from(columns.values());
       if (shooters.length > 0 && game.enemyBullets.length < GAME_RULES.maxEnemyBullets) {
         const shooter = shooters[Math.floor(Math.random() * shooters.length)];
-        const bX = shooter.x + shooter.w / 2 - 2;
-        const bY = shooter.y + shooter.h + 2;
-        game.enemyBullets.push(createBullet(bX, bY, GAME_RULES.enemyBulletSpeed, false));
+        const x = shooter.x + shooter.w / 2;
+        const y = shooter.y + shooter.h + 2;
+        // Darts lead toward the current position once. Orbs weave across the lane.
+        const offset = game.player.x + game.player.w / 2 - x;
+        const drift = Math.max(-90, Math.min(90, offset * 0.35));
+        const type = f.shotsFired % 3 === 2 ? 'wave' : 'dart';
+        game.enemyBullets.push(createShot(type, x, y, drift, f.shotSpeedScale));
+        f.shotsFired++;
         game.lastEnemyFireMs = nowMs;
       }
     }
@@ -2030,12 +1581,16 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     for (const b of game.enemyBullets) {
       if (b.type === 'missile') steerMissile(b, delta);
       b.y += b.vy * delta;
-      if (b.type === 'firebomb') b.life += delta * 60;
+      if (b.type === 'wave') {
+        b.x += 23 * (Math.sin((b.life + delta) * 7) - Math.sin(b.life * 7));
+      }
+      if (b.vx) b.x += b.vx * delta;
+      b.life += delta;
     }
 
     game.playerBullets = game.playerBullets.filter((b) => 
       b.y + b.h > 0 && b.x + b.w > 0 && b.x < WORLD.width);
-    game.enemyBullets = game.enemyBullets.filter((b) => b.y < WORLD.height + 10);
+    game.enemyBullets = game.enemyBullets.filter(b => b.y < WORLD.height && b.x + b.w > 0 && b.x < WORLD.width);
   }
 
   /** Laser Beam System */
@@ -2193,6 +1748,20 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const p = game.player;
     
     switch (powerUp.type.key) {
+      case 'emp':
+        for (const shot of game.enemyBullets) {
+          game.explosions.push(createExplosion(shot.x, shot.y, powerUp.type.color));
+        }
+        game.enemyBullets.length = 0;
+        p.powerUps.add('shield');
+        p.shieldHits = 0;
+        showNotification('EMP / SHIELD RESTORED', powerUp.type.color);
+        break;
+      case 'overdrive':
+        p.overdriveMs = 8000;
+        p.twinCooldownMs = 0;
+        showNotification('OVERDRIVE / TWIN CANNONS', powerUp.type.color);
+        break;
       case 'shield':
         p.powerUps.add('shield');
         p.shieldHits = 0; // Reset shield to full strength
@@ -2219,25 +1788,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         showNotification('✨ STAR BURST: 5-way shooting', '#FFD700');
         break;
       case 'powerlaser':
-        // Replace other weapon types
-        p.powerUps.delete('piercing');
-        p.powerUps.delete('explosive');
-        p.powerUps.add('powerlaser');
-        showNotification('🔥 POWER LASER: Double damage beam', '#FF0000');
-        break;
       case 'piercing':
-        // Replace other weapon types
-        p.powerUps.delete('powerlaser');
-        p.powerUps.delete('explosive');
-        p.powerUps.add('piercing');
-        showNotification('🏹 PIERCING: Pass through enemies', '#FF69B4');
-        break;
       case 'explosive':
-        // Replace other weapon types
-        p.powerUps.delete('powerlaser');
-        p.powerUps.delete('piercing');
-        p.powerUps.add('explosive');
-        showNotification('💥 EXPLOSIVE: Area damage blast', '#FF4500');
+        equipWeapon(p, powerUp.type.key);
+        showNotification(powerUp.type.name.toUpperCase() + ' / ' + powerUp.type.description, powerUp.type.color);
         break;
       case 'ally':
         // Activate ally wingman
@@ -2333,13 +1887,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         if (rectsOverlap({ x: b.x, y: b.y, w: b.w, h: b.h }, 
                          { x: game.boss.x, y: game.boss.y, w: game.boss.w, h: game.boss.h })) {
           
-          // Calculate damage based on bullet type
-          let damage = 1;
-          if (b.type === 'piercing') damage = 2;
-          else if (b.explosive) damage = 3;
-          else if (b.type === 'powerlaser') damage = 5;
-          
-          game.boss.health -= damage;
+          game.boss.health -= b.damage;
           game.boss.health = Math.max(0, game.boss.health); // Don't go below 0
           
           // Create explosion at hit point
@@ -2551,10 +2099,12 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   function handleCommand(key) {
     if (key === 'p' && !game.gameOver && !game.bossDefeated) {
       game.paused = !game.paused;
+      audio.syncOutput();
     }
     if (key === 'r') restartGame();
     if (key === 's') {
       game.soundEnabled = !game.soundEnabled;
+      audio.syncOutput();
       if (game.soundEnabled) {
         audio.createSound(800, 0.1, 'sine', 0.1);
         audio.resumeMusic();
@@ -2563,11 +2113,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       }
     }
     if (key === 'l') {
-      // Secret laser cheat - give player the power laser weapon
-      const p = game.player;
-      p.powerUps.delete('piercing');
-      p.powerUps.delete('explosive');
-      p.powerUps.add('powerlaser');
+      equipWeapon(game.player, 'powerlaser');
       // Subtle confirmation beep (higher pitched than normal sounds)
       if (game.soundEnabled) {
         audio.createSound(1200, 0.08, 'sine', 0.04);
@@ -2652,7 +2198,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       game.gameplayStarted = true;
       if (!game.musicDisabled) audio.startMusic();
     }
-    drawBackground(deltaMs);
+    drawBackground(game.paused ? 0 : deltaMs);
 
     // Always update fade transition
     if (game.fadeOut) {
@@ -2686,13 +2232,13 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       }
     }
 
-    // Always update explosions and notifications, even when paused
-    updateExplosions(game.explosions, delta);
-    updateNotifications(game.notifications, delta);
+    if (!game.paused) {
+      updateExplosions(game.explosions, delta);
+      updateNotifications(game.notifications, delta);
+    }
 
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
-      drawHUD();
       if (game.formation) {
         for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
       }
@@ -2714,6 +2260,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (game.ally && game.ally.active) {
         drawAlly(game.ally);
       }
+      drawHUD();
       drawPowerUpIndicators();
     }
     
@@ -2733,7 +2280,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       } else if (!game.gameplayStarted) {
         drawBanner('🚨 CYBER THREAT DETECTED! 🚨', 'MOVE: ◀ ▶ or A D\nSHOOT: SPACE\nPAUSE: P | SOUND: S\nMOVE OR SHOOT TO START');
       }
-      drawNotifications(game.notifications);
+      if (!game.paused) drawNotifications(game.notifications);
     }
 
     // Draw fade overlay last (on top of everything)

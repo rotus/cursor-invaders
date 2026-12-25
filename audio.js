@@ -1,21 +1,32 @@
 function createGameAudio(game) {
   let audioContext;
+  let output;
+
+  function syncOutput() {
+    if (!output) return;
+    output.gain.value = game.paused || !game.soundEnabled ? 0 : 1;
+  }
 
   function unlock() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
-    audioContext ??= new Audio();
+    if (!audioContext) {
+      audioContext = new Audio();
+      output = audioContext.createGain();
+      output.connect(audioContext.destination);
+      syncOutput();
+    }
     if (audioContext.state === 'suspended') audioContext.resume();
   }
 
   function createSound(frequency, duration, type = 'sine', volume = 0.1) {
-    if (!audioContext || !game.soundEnabled) return;
+    if (!audioContext || game.paused || !game.soundEnabled) return;
 
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();
 
     oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
+    gainNode.connect(output);
 
     oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
     oscillator.type = type;
@@ -172,7 +183,7 @@ function createGameAudio(game) {
       const gainNode = audioContext.createGain();
 
       oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
+      gainNode.connect(output);
 
       oscillator.frequency.setValueAtTime(freq, audioContext.currentTime);
       oscillator.type = type;
@@ -449,6 +460,7 @@ function createGameAudio(game) {
 
   return {
     unlock,
+    syncOutput,
     muteMusic() {
       stopBackgroundMusic(true);
     },

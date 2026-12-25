@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 
-function start(storage = new Map()) {
+function start(storage = new Map(), AudioContext) {
   let now = 0;
   let nextFrame;
   let intervalMs;
@@ -17,7 +17,7 @@ function start(storage = new Map()) {
   }, { get: (target, key) => target[key] ?? noop });
   const context = vm.createContext({
     document: { getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }) },
-    window: { addEventListener: (event, fn) => { listeners[event] = fn; } },
+    window: { AudioContext, addEventListener: (event, fn) => { listeners[event] = fn; } },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     performance: { now: () => now },
     requestAnimationFrame: fn => { nextFrame = fn; },
@@ -266,4 +266,82 @@ test('an upward shot hits the closer formation enemy before a wildcard', () => {
   assert.equal(game.wildcard.ship, ship);
   assert.equal(game.formation.enemies.find(e => e.y > ship.y).alive, false);
   assert.equal(game.playerBullets.length, 0);
+});
+
+test('pause silences the master output and respects sound toggles', () => {
+  const master = {};
+  class AudioContext {
+    createGain() {
+      return { gain: master, connect() {} };
+    }
+  }
+  const { key } = start(undefined, AudioContext);
+  key('p');
+  assert.equal(master.value, 0);
+  key('p');
+  assert.equal(master.value, 1);
+  key('p');
+  key('s');
+  key('p');
+  assert.equal(master.value, 0);
+});
+
+test('each regular wave increases movement, firing rate and shot speed', () => {
+  const { game, frame, key } = start();
+  key('d');
+  for (let wave = 2; wave <= 19; wave++) {
+    const previous = game.formation;
+    for (const enemy of previous.enemies) enemy.alive = false;
+    frame();
+    assert.equal(game.wave, wave);
+    assert.equal(game.formation.speed - previous.speed, 4);
+    assert.ok(game.formation.fireIntervalMs < previous.fireIntervalMs);
+    assert.ok(game.formation.shotSpeedScale > previous.shotSpeedScale);
+  }
+  assert.equal(game.formation.fireIntervalMs, 500);
+});
+
+test('wildcard drops restore shields or fire twins alongside primary weapons', () => {
+  for (const pickup of ['emp', 'overdrive']) {
+    const { game, frame, key, blur } = start();
+    game.wildcard.delay = 0;
+    key('d');
+    frame();
+    blur();
+    game.wildcard.ship.x = 450;
+    game.playerBullets.push({ x: 474, y: 110, w: 4, h: 4, vy: 0 });
+    frame();
+    assert.equal(game.powerUps.length, 1);
+    const drop = game.powerUps[0];
+    assert.ok(['emp', 'overdrive'].includes(drop.type.key));
+    drop.type = { ...drop.type, key: pickup };
+    drop.x = game.player.x;
+    drop.y = game.player.y;
+    game.player.shieldHits = 2;
+    game.enemyBullets.push({ x: 40, y: 300, vy: 100, w: 4, h: 8 });
+    frame();
+    assert.equal(game.powerUps.length, 0);
+    if (pickup === 'emp') {
+      assert.equal(game.enemyBullets.length, 0);
+      assert.ok(game.player.powerUps.has('shield'));
+      assert.equal(game.player.shieldHits, 0);
+    } else {
+      game.player.powerUps.add('piercing');
+      game.player.powerUps.add('multishot');
+      key(' ');
+      frame();
+      assert.equal(game.playerBullets.filter(b => b.type === 'plasma').length, 2);
+      const spread = game.playerBullets.filter(b => b.piercing);
+      assert.equal(spread.length, 5);
+      for (const b of spread) assert.ok(Math.abs(Math.hypot(b.vx, b.vy) - 600) < 0.001);
+      key('p');
+      frame();
+      assert.equal(game.player.overdriveMs, 7984);
+      key('p');
+      blur();
+      game.lives = 20;
+      for (let i = 0; i < 160; i++) frame(50);
+      assert.equal(game.player.overdriveMs, 0);
+    }
+  }
 });
