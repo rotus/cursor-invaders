@@ -191,6 +191,7 @@ test('wildcard crosses twice at most, pauses, and resets with each wave', () => 
   frame();
   blur();
   const passes = game.wildcard;
+  game.formation.fireIntervalMs = Infinity;
   for (let i = 0; i < 150 && !passes.ship; i++) frame(50);
   const ship = passes.ship;
   assert.ok(ship);
