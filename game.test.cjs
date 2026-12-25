@@ -707,3 +707,22 @@ test('mystery drops deal capped dragon damage and award a lethal hit once', () =
     assert.equal(game.score, 5000);
   }
 });
+
+test('Wave 3 turns once after a long frame reaches the wall', () => {
+  const { game, key, frame } = start();
+  key('d');
+  for (let wave = 1; wave < 3; wave++) {
+    for (const enemy of game.formation.enemies) enemy.alive = false;
+    frame();
+  }
+  const { enemies } = game.formation;
+  const right = Math.max(...enemies.map(e => e.x + e.w));
+  for (const enemy of enemies) enemy.x += 789 - right;
+  const y = enemies[0].y;
+  frame(50);
+  for (let i = 0; i < 20; i++) frame(16);
+  assert.equal(game.gameOver, false);
+  assert.equal(enemies[0].y, y + 16);
+  assert.equal(game.formation.direction, -1);
+  assert.ok(enemies.every(e => e.x + e.w <= 790));
+});

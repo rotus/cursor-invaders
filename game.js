@@ -1148,7 +1148,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       fireIntervalMs: GAME_RULES.enemyFireIntervalMs - progress * 600,
       shotSpeedScale: 1 + progress * 0.28,
       shotsFired: 0,
-      stepDownPending: false,
     };
   }
 
@@ -1706,24 +1705,16 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const rightBound = WORLD.width - 10;
 
     const speedBoost = Math.max(1, 1 + (1 - alive.length / f.enemies.length) * 0.9);
-    const dx = f.direction * f.speed * speedBoost * delta;
-
-    if (!f.stepDownPending) {
-      for (const e of alive) {
-        e.x += dx;
-        if (e.flashFrames > 0) e.flashFrames -= delta * 60;
-      }
+    const travel = f.speed * speedBoost * delta;
+    const gap = f.direction > 0 ? rightBound - maxX : minX - leftBound;
+    const atWall = travel >= gap;
+    const dx = f.direction * Math.min(travel, gap);
+    for (const e of alive) {
+      e.x += dx;
+      if (atWall) e.y += GAME_RULES.formationStepDown;
+      if (e.flashFrames > 0) e.flashFrames -= delta * 60;
     }
-
-    if (minX + dx <= leftBound || maxX + dx >= rightBound) {
-      f.stepDownPending = true;
-    }
-
-    if (f.stepDownPending) {
-      for (const e of alive) e.y += GAME_RULES.formationStepDown;
-      f.direction *= -1;
-      f.stepDownPending = false;
-    }
+    if (atWall) f.direction *= -1;
 
     // Enemy fire logic
     if (nowMs - game.lastEnemyFireMs >= f.fireIntervalMs) {
