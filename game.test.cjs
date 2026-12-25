@@ -499,3 +499,32 @@ test('between-frame taps last one frame and clear on pause, blur and restart', (
   assert.equal(game.player.x, moved);
   assert.equal(game.playerBullets.length, 1);
 });
+
+test('an active wildcard and its missiles carry through regular and boss transitions', () => {
+  for (const wave of [1, 19]) {
+    const { game, frame, key, blur } = start();
+    game.wave = wave;
+    game.wildcard.delay = 0;
+    key('d');
+    frame();
+    blur();
+    const ship = game.wildcard.ship;
+    ship.x = 300;
+    ship.fireIn = 0;
+    for (const enemy of game.formation.enemies) enemy.alive = false;
+    frame();
+    assert.equal(game.wave, wave + 1);
+    assert.equal(game.wildcard.ship, ship);
+    assert.equal(game.wildcard.passesLeft, 1);
+    const missile = game.enemyBullets.find(shot => shot.type === 'missile');
+    assert.ok(missile);
+    const { x, fireIn, warningIn } = ship;
+    frame(50);
+    assert.ok(Math.abs(ship.x - x - ship.vx * 0.05) < 0.001);
+    assert.ok(ship.fireIn < fireIn && ship.warningIn < warningIn);
+    assert.ok(game.enemyBullets.includes(missile));
+    key('r');
+    assert.equal(game.wildcard.ship, null);
+    assert.equal(game.wildcard.passesLeft, 2);
+  }
+});

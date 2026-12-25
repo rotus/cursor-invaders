@@ -271,6 +271,17 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     };
   }
 
+  function transitionWave() {
+    // An ongoing pass counts toward both waves. Keep its flight and firing clocks.
+    if (game.wildcard.ship) {
+      game.wildcard.passesLeft = 1;
+    } else {
+      game.wildcard = createWildcardSchedule();
+    }
+    game.playerBullets = [];
+    game.enemyBullets = game.enemyBullets.filter(shot => shot.type === 'missile');
+  }
+
   function updateWildcard(delta) {
     const schedule = game.wildcard;
     if (!schedule.ship) {
@@ -294,12 +305,13 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
     const ship = schedule.ship;
     ship.x += ship.vx * delta;
+    if (game.boss && ship.y < 222) ship.y = Math.min(222, ship.y + 150 * delta);
     if (ship.x + ship.w <= 0 || ship.x >= WORLD.width) {
       schedule.ship = null;
       return;
     }
 
-    // Game-time pulses stop automatically on pause, destruction or wave change.
+    // The warning follows the active pass, including across wave boundaries.
     ship.warningIn -= delta;
     if (ship.warningIn <= 0) {
       audio.playWildcardWarning();
@@ -2174,7 +2186,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const remaining = game.formation.enemies.filter((e) => e.alive);
     if (remaining.length === 0) {
       game.wave += 1;
-      game.wildcard = createWildcardSchedule();
+      transitionWave();
       
       // Check if next wave is a boss wave
       if (game.wave === GAME_RULES.bossWave) {
@@ -2191,8 +2203,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         game.formation = createFormation(game.wave);
       }
       
-      game.playerBullets = [];
-      game.enemyBullets = [];
       game.lastEnemyFireMs = game.elapsedMs;
       
       // Give bonus life every 5 waves (but not on boss wave)
@@ -2290,11 +2300,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (game.wave !== GAME_RULES.bossWave && !game.gameOver) {
         game.gameplayStarted = true;
         game.wave = GAME_RULES.bossWave;
-        game.wildcard = createWildcardSchedule();
+        transitionWave();
         game.boss = createDragonBoss();
         game.formation = null; // Clear regular enemies
-        game.playerBullets = [];
-        game.enemyBullets = [];
         game.powerUps = [];
         game.explosions = [];
         showNotification('🐉 BOSS TESTING MODE ACTIVATED!', '#FF0000');
