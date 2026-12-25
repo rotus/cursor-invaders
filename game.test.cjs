@@ -337,7 +337,7 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
     frame();
     assert.equal(game.powerUps.length, 1);
     const drop = game.powerUps[0];
-    assert.ok(['emp', 'overdrive'].includes(drop.type.key));
+    assert.ok(['emp', 'mystery', 'overdrive'].includes(drop.type.key));
     drop.type = { ...drop.type, key: pickup };
     assert.equal(drop.w, 34);
     // Catch just three pixels on opposite sides of the visible badge.
@@ -645,4 +645,65 @@ test('Laser rerolls without stacking, spends one charge per beam and returns to 
   assert.ok(lights.normal.lit);
   frame(50);
   assert.equal(game.playerBullets[0].type, 'normal');
+});
+
+test('a wildcard mystery badge reveals its blast only on collection and keeps Laser ammo', () => {
+  for (const supernova of [false, true]) {
+    const { game, key, frame, ctx, setRandom, blur, lights } = start();
+    const text = [];
+    ctx.fillText = label => text.push(label);
+    setRandom(0.5);
+    game.wildcard.delay = 0;
+    key('l');
+    key('d');
+    frame();
+    blur();
+    const ship = game.wildcard.ship;
+    ship.x = 450;
+    game.playerBullets.push({ x: 474, y: 110, w: 4, h: 4, vy: 0 });
+    frame();
+    const drop = game.powerUps[0];
+    assert.equal(drop.type.key, 'mystery');
+    assert.ok(text.includes('?'));
+    assert.equal(game.player.blast, null);
+    const enemies = game.formation.enemies;
+    game.enemyBullets.push({ x: 40, y: 300, vy: 100, w: 4, h: 8 });
+    drop.x = game.player.x;
+    drop.y = game.player.y;
+    setRandom(supernova ? 0.1 : 0.9);
+    frame();
+    assert.ok(text.includes(supernova ? 'SUPERNOVA' : 'CLUSTER GRENADE'));
+    assert.equal(lights.powerlaser.lastElementChild.textContent, '7');
+    assert.equal(Object.values(lights).filter(light => light.lit).length, 1);
+    assert.ok(enemies.filter(enemy => !enemy.alive).length > 1);
+    assert.equal(enemies.every(enemy => !enemy.alive), supernova);
+    assert.equal(game.wave, supernova ? 2 : 1);
+    assert.equal(game.enemyBullets.length, supernova ? 0 : 1);
+    const age = game.player.blast.age;
+    key('p');
+    frame(50);
+    assert.equal(game.player.blast.age, age);
+    key('p');
+    for (let i = 0; i < 37; i++) frame(50);
+    assert.equal(game.player.blast, null);
+  }
+});
+
+test('mystery drops deal capped dragon damage and award a lethal hit once', () => {
+  for (const [roll, damage] of [[0.5, 30], [0.1, 100]]) {
+    const { game, key, frame, setRandom } = start();
+    key('\\');
+    setRandom(roll);
+    const collect = () => {
+      game.powerUps.push({ ...game.player, type: { key: 'mystery' }, vy: 0, pulseTime: 0 });
+      frame();
+    };
+    collect();
+    assert.equal(game.boss.health, 500 - damage);
+    game.boss.health = 1;
+    collect();
+    frame();
+    assert.ok(game.bossDefeated);
+    assert.equal(game.score, 5000);
+  }
 });

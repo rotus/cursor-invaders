@@ -157,6 +157,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   const wildcardDrops = [
     { key: 'emp', label: 'EMP', color: '#52edff' },
+    { key: 'mystery', label: '?', color: '#ed96ff' },
     { key: 'overdrive', label: 'OD', color: '#ffca52' },
   ];
 
@@ -1002,6 +1003,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       shieldHits: 0, // Shield strength
       maxShieldHits: 3,
       laserShots: 0,
+      blast: null,
       overdriveMs: 0,
       twinCooldownMs: 0,
     };
@@ -1888,10 +1890,63 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.powerUps = game.powerUps.filter(p => p.y < WORLD.height + 50);
   }
 
+  function triggerMysteryWeapon() {
+    const supernova = Math.random() < 0.25;
+    const p = game.player;
+    const targets = game.formation?.enemies.filter(enemy => enemy.alive) ?? [];
+    const distance = enemy => Math.hypot(enemy.x + enemy.w / 2 - p.x - p.w / 2, enemy.y + enemy.h / 2 - p.y);
+    const nearest = targets.reduce((best, enemy) =>
+      !best || distance(enemy) < distance(best) ? enemy : best, game.boss);
+    const x = nearest ? nearest.x + nearest.w / 2 : WORLD.width / 2;
+    const y = nearest ? nearest.y + nearest.h / 2 : WORLD.height / 2;
+    const radius = supernova ? Math.hypot(WORLD.width, WORLD.height) : 120;
+    p.blast = {
+      x, y, radius, age: 0,
+      label: supernova ? 'SUPERNOVA' : 'CLUSTER GRENADE',
+      color: supernova ? '#ed96ff' : '#ffbb55',
+    };
+
+    if (supernova) game.enemyBullets.length = 0;
+    if (game.boss) {
+      game.boss.health = Math.max(0, game.boss.health - (supernova ? 100 : 30));
+    }
+    for (const enemy of targets) {
+      if (Math.hypot(enemy.x + enemy.w / 2 - x, enemy.y + enemy.h / 2 - y) <= radius) {
+        damageEnemy(enemy, enemy.health, true);
+      }
+    }
+    game.explosions.push(createExplosion(x, y, p.blast.color));
+    audio.playEnemyDestroySound();
+  }
+
+  function drawMysteryBlast(blast) {
+    ctx.save();
+    ctx.strokeStyle = blast.color;
+    const progress = Math.min(1, blast.age / 0.6);
+    ctx.globalAlpha = 0.85 * (1 - progress);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(blast.x, blast.y, blast.radius * progress, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = Math.min(0.78, 1.8 - blast.age);
+    ctx.fillStyle = blast.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `40px ${ARCADE_FONT}`;
+    ctx.shadowColor = '#040914';
+    ctx.shadowBlur = 8;
+    ctx.fillText(blast.label, WORLD.width / 2, 282);
+    ctx.restore();
+  }
+
   function collectPowerUp(powerUp) {
     const p = game.player;
     
     switch (powerUp.type.key) {
+      case 'mystery':
+        triggerMysteryWeapon();
+        break;
       case 'emp':
         for (const shot of game.enemyBullets) {
           game.explosions.push(createExplosion(shot.x, shot.y, powerUp.type.color));
@@ -2360,6 +2415,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
 
     if (!game.paused) {
+      if (game.player.blast) {
+        game.player.blast.age += delta;
+        if (game.player.blast.age >= 1.8) game.player.blast = null;
+      }
       updateExplosions(game.explosions, delta);
       updateNotifications(game.notifications, delta);
     }
@@ -2369,6 +2428,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
       drawExpiryAlerts();
+      if (game.player.blast && !game.paused && !game.gameOver) drawMysteryBlast(game.player.blast);
       if (game.formation) {
         for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
       }
