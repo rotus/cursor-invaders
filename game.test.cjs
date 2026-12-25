@@ -6,6 +6,7 @@ const vm = require('node:vm');
 function start(storage = new Map()) {
   let now = 0;
   let nextFrame;
+  let intervalMs;
   const listeners = {};
   const noop = () => {};
   const gradient = { addColorStop: noop };
@@ -20,7 +21,9 @@ function start(storage = new Map()) {
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     performance: { now: () => now },
     requestAnimationFrame: fn => { nextFrame = fn; },
-    setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop,
+    setTimeout: noop, clearTimeout: noop,
+    setInterval(fn, ms) { intervalMs = ms; return 1; },
+    clearInterval() { intervalMs = null; },
   });
   for (const file of ['audio.js', 'input.js', 'game.js']) {
     // Expose state only in the isolated test context.
@@ -29,6 +32,7 @@ function start(storage = new Map()) {
   }
   return {
     game: context.game,
+    musicInterval: () => intervalMs,
     key: (key, repeat = false) => listeners.keydown({ key, repeat, preventDefault: noop }),
     blur: listeners.blur,
     frame(ms = 16) {
@@ -141,4 +145,22 @@ test('a lethal laser wins even with an incoming final hit in the same frame', ()
   assert.equal(game.gameOver, false);
   assert.equal(game.bossDefeated, true);
   assert.equal(game.highScore, 5000);
+});
+
+test('unmute restores tracks chosen before and during mute', () => {
+  const { key, frame, musicInterval } = start();
+  key(' ');
+  frame();
+  key('1');
+  const first = musicInterval();
+  key('s');
+  assert.equal(musicInterval(), null);
+  key('s');
+  assert.equal(musicInterval(), first);
+  key('s');
+  key('5');
+  const fifth = musicInterval();
+  assert.notEqual(first, fifth);
+  key('s');
+  assert.equal(musicInterval(), fifth);
 });

@@ -129,7 +129,7 @@ function createGameAudio(game) {
     oscillators: []
   };
 
-  function stopBackgroundMusic() {
+  function stopBackgroundMusic(keepSelection = false) {
     console.log('🎵 Stopping background music...');
 
     // Clear the interval timer
@@ -157,7 +157,7 @@ function createGameAudio(game) {
 
     // Clear the oscillators array
     currentBackgroundMusic.oscillators = [];
-    currentBackgroundMusic.trackNumber = 0;
+    if (!keepSelection) currentBackgroundMusic.trackNumber = 0;
 
     console.log('🎵 Background music stopped');
   }
@@ -449,6 +449,17 @@ function createGameAudio(game) {
 
   return {
     unlock,
+    muteMusic() {
+      stopBackgroundMusic(true);
+    },
+    resumeMusic() {
+      const tracks = [playBackgroundTrack1, playBackgroundTrack2, playBackgroundTrack3,
+                      playBackgroundTrack4, playBackgroundTrack5];
+      const selected = tracks[currentBackgroundMusic.trackNumber - 1];
+      if (!selected || game.musicDisabled) return;
+      currentBackgroundMusic.trackNumber = 0;
+      selected();
+    },
     startMusic() {
       if (!currentBackgroundMusic.trackNumber) playBackgroundTrack2();
     },

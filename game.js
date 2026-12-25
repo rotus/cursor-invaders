@@ -2439,9 +2439,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       game.soundEnabled = !game.soundEnabled;
       if (game.soundEnabled) {
         audio.createSound(800, 0.1, 'sine', 0.1);
-        if (game.gameplayStarted) playDefaultMusic();
+        audio.resumeMusic();
       } else {
-        audio.stopBackgroundMusic();
+        audio.muteMusic();
       }
     }
     if (key === 'l') {
