@@ -23,7 +23,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   const GAME_RULES = {
     initialLives: 3,
     playerSpeed: 280,
-    playerShotCooldownMs: 260,
+    allyShotCooldownMs: 390,
     enemyFireIntervalMs: 1100,
     enemyHorizontalPadding: 24,
     enemyVerticalPadding: 22,
@@ -960,7 +960,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     // Ally shooting
     if (ally.cooldownMs > 0) ally.cooldownMs -= delta * 1000;
     
-    const shotCooldown = GAME_RULES.playerShotCooldownMs * 1.5; // Slightly slower than player
+    const shotCooldown = GAME_RULES.allyShotCooldownMs;
     if (ally.cooldownMs <= 0) {
       game.playerBullets.push(createShot('ally', ally.x + ally.w / 2, ally.y));
       ally.cooldownMs = shotCooldown;
@@ -991,17 +991,19 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   // Speeds are pixels per second. Positive vertical speeds travel toward the player.
   const shotTypes = {
-    normal:    { w: 4, h: 12, vy: -520, color: '#59ffbf', damage: 1 },
+    normal:    { w: 4, h: 12, vy: -580, color: '#59ffbf', damage: 2, cooldownMs: 180 },
     ally:      { w: 4, h: 9,  vy: -480, color: '#54cfff', damage: 1 },
     plasma:    { w: 6, h: 12, vy: -550, color: '#ffcb53', damage: 1 },
-    piercing:  { w: 5, h: 16, vy: -600, color: '#ff71f5', damage: 2, piercing: true },
-    explosive: { w: 9, h: 9,  vy: -410, color: '#ff993b', damage: 3, explosive: true },
+    piercing:  { w: 5, h: 16, vy: -480, color: '#ff71f5', damage: 5, cooldownMs: 320, piercing: true },
+    explosive: { w: 9, h: 9,  vy: -340, color: '#ff993b', damage: 10, cooldownMs: 520, explosive: true },
     dart:      { w: 6, h: 12, vy: 280, color: '#ff5269' },
     wave:      { w: 9, h: 9,  vy: 225, color: '#d38aff' },
     dragon:    { w: 7, h: 12, vy: 300, color: '#ff682f' },
     firebomb:  { w: 16, h: 16, vy: 168, color: '#ff5200' },
     missile:   { w: 8, h: 16, vy: 175, color: '#ff4757' },
   };
+
+  const laserSpec = { width: 20, duration: 150, damage: 12, cooldownMs: 600 };
 
   function createShot(type, centerX, muzzleY, vx = 0, speedScale = 1) {
     const spec = shotTypes[type];
@@ -1483,15 +1485,13 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
 
     if (p.cooldownMs > 0) p.cooldownMs -= delta * 1000;
+    if (!pressedKeys.has(' ')) p.cooldownMs = Math.max(0, p.cooldownMs);
 
-    // Adjust shooting cooldown based on power-ups
-    let shotCooldown = GAME_RULES.playerShotCooldownMs;
-    if (p.powerUps.has('rapidfire')) shotCooldown *= 0.5;
-
-    // Cooldowns govern each weapon independently of wingman and twin shots.
     if (pressedKeys.has(' ') && p.cooldownMs <= 0) {
-      shootPlayerBullets();
-      p.cooldownMs = shotCooldown;
+      const weapon = currentWeapon(p);
+      const spec = weapon === 'powerlaser' ? laserSpec : shotTypes[weapon];
+      shootPlayerBullets(weapon);
+      p.cooldownMs += spec.cooldownMs * (p.powerUps.has('rapidfire') ? 0.5 : 1);
       audio.playShootSound();
     }
 
@@ -1509,10 +1509,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     player.powerUps.add(key);
   }
 
-  function shootPlayerBullets() {
+  function shootPlayerBullets(weapon) {
     const p = game.player;
     const center = p.x + p.w / 2;
-    const weapon = currentWeapon(p);
     if (weapon === 'powerlaser') {
       game.laserBeam = createLaserBeam(center, p.y);
       return;
@@ -1607,10 +1606,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     return {
       x: x,
       y: y,
-      width: 45, // Much wider beam for hitting multiple enemies
+      width: laserSpec.width,
       endY: 0, // Top of screen
-      duration: 150, // milliseconds
-      timeRemaining: 150,
+      duration: laserSpec.duration,
+      timeRemaining: laserSpec.duration,
       bossDamageRemainder: 0,
       color: '#FF0000',
       glowColor: '#FFAA00',
@@ -1681,16 +1680,15 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       w: laser.width, h: laser.y - laser.endY,
     });
     if (game.boss) {
-      const bossCenterX = game.boss.x + game.boss.w / 2;
       const beamLeft = laser.x - laser.width / 2;
       const beamRight = laser.x + laser.width / 2;
       
       // Check if boss is in the laser beam path
-      if (bossCenterX >= beamLeft && bossCenterX <= beamRight &&
+      if (game.boss.x + game.boss.w > beamLeft && game.boss.x < beamRight &&
           game.boss.y + game.boss.h >= laser.endY && game.boss.y <= laser.y) {
         
-        // Preserve 8 damage per 60 Hz tick, including partial frames.
-        laser.bossDamageRemainder += activeMs * 480 / 1000;
+        // Carry fractional damage across frames for partial beam contact.
+        laser.bossDamageRemainder += activeMs * laserSpec.damage / laser.duration;
         const damage = Math.round(laser.bossDamageRemainder);
         laser.bossDamageRemainder -= damage;
         game.boss.health = Math.max(0, game.boss.health - damage);

@@ -138,7 +138,7 @@ test('a full laser hit deals consistent boss damage across refresh rates', () =>
     key(' ');
     const health = game.boss.health;
     for (let i = 0; i < hz * 0.2; i++) frame(1000 / hz);
-    assert.equal(health - game.boss.health, 72);
+    assert.equal(health - game.boss.health, 12);
   }
 });
 
@@ -344,7 +344,7 @@ test('wildcard drops restore shields or fire twins alongside primary weapons', (
       assert.equal(game.playerBullets.filter(b => b.type === 'plasma').length, 2);
       const spread = game.playerBullets.filter(b => b.piercing);
       assert.equal(spread.length, 5);
-      for (const b of spread) assert.ok(Math.abs(Math.hypot(b.vx, b.vy) - 600) < 0.001);
+      for (const b of spread) assert.ok(Math.abs(Math.hypot(b.vx, b.vy) - 480) < 0.001);
       key('p');
       frame();
       assert.equal(game.player.overdriveMs, 7984);
@@ -397,4 +397,29 @@ test('cockpit reflects effective weapons, shield strength and active play time',
   frame();
   assert.equal(status('overdrive'), 'OFF');
   assert.ok(lights.normal.lit);
+});
+
+test('heavy shots trade speed and rate for damage, including rapid fire', () => {
+  for (const [weapon, speed, damage, cooldown] of [
+    ['normal', 580, 2, 180],
+    ['piercing', 480, 5, 320],
+    ['explosive', 340, 10, 520],
+    ['powerlaser', 0, 12, 600],
+  ]) {
+    for (const rapid of [true, false]) {
+      const { game, frame, key } = start();
+      if (weapon !== 'normal') game.player.powerUps.add(weapon);
+      if (rapid) game.player.powerUps.add('rapidfire');
+      key(' ');
+      frame(10);
+      assert.equal(game.player.cooldownMs, rapid ? cooldown / 2 : cooldown);
+      if (weapon === 'powerlaser') {
+        assert.equal(game.laserBeam.width, 20);
+        assert.equal(game.playerBullets.length, 0);
+      } else {
+        assert.equal(game.playerBullets[0].vy, -speed);
+        assert.equal(game.playerBullets[0].damage, damage);
+      }
+    }
+  }
 });
