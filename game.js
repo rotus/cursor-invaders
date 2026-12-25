@@ -1899,13 +1899,18 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
     if (supernova) game.enemyBullets.length = 0;
     if (game.boss) {
-      game.boss.health = Math.max(0, game.boss.health - (supernova ? 100 : 30));
+      const damage = Math.min(game.boss.health, supernova ? 100 : 30);
+      game.boss.health -= damage;
+      p.blast.result = `DRAGON -${damage} HP`;
     }
+    let destroyed = 0;
     for (const enemy of targets) {
       if (Math.hypot(enemy.x + enemy.w / 2 - x, enemy.y + enemy.h / 2 - y) <= radius) {
         damageEnemy(enemy, enemy.health, true);
+        destroyed++;
       }
     }
+    if (!game.boss) p.blast.result = `${destroyed} DESTROYED`;
     game.explosions.push(createExplosion(x, y, p.blast.color));
     audio.playEnemyDestroySound();
   }
@@ -1928,6 +1933,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.shadowColor = '#040914';
     ctx.shadowBlur = 8;
     ctx.fillText(blast.label, WORLD.width / 2, 282);
+    ctx.font = `16px ${ARCADE_FONT}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(blast.result, WORLD.width / 2, 315);
     ctx.restore();
   }
 

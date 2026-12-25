@@ -726,3 +726,24 @@ test('Wave 3 turns once after a long frame reaches the wall', () => {
   assert.equal(game.formation.direction, -1);
   assert.ok(enemies.every(e => e.x + e.w <= 790));
 });
+
+test('grenade auto-targets the nearest of two enemies and reports kills across waves', () => {
+  for (const separation of [80, 300]) {
+    const { game, setRandom, key, frame, ctx } = start();
+    setRandom(0.5);
+    const labels = [];
+    ctx.fillText = label => labels.push(label);
+    const [far, near] = game.formation.enemies;
+    game.formation.enemies = [far, near];
+    near.x = game.player.x;
+    far.x = near.x - separation;
+    game.powerUps.push({ ...game.player, type: { key: 'mystery' }, vy: 0, pulseTime: 0 });
+    key('d');
+    frame();
+    assert.equal(near.alive, false);
+    assert.equal(far.alive, separation > 120);
+    assert.equal(game.wave, separation > 120 ? 1 : 2);
+    assert.ok(labels.includes(separation > 120 ? '1 DESTROYED' : '2 DESTROYED'));
+    assert.equal(game.playerBullets.length, 0);
+  }
+});
