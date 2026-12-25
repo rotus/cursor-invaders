@@ -932,3 +932,20 @@ test('a grenade follows a surviving target when the original dies in flight', ()
   assert.equal(next.alive, false);
   assert.ok(Math.abs(game.player.blast.x - next.x - next.w / 2) < 0.01);
 });
+
+test('last Laser shot keeps its full cooldown before Rapid Fire resumes on Pulse', () => {
+  const { game, key, release, frame } = start();
+  game.player.powerUps.add('rapidfire');
+  key('l');
+  game.player.laserShots = 1;
+  key(' ');
+  release(' ');
+  frame();
+  assert.equal(game.player.cooldownMs, 600);
+  key(' ');
+  for (let i = 0; i < 11; i++) frame(50);
+  assert.equal(game.playerBullets.length, 0);
+  frame(50);
+  assert.equal(game.playerBullets[0].type, 'normal');
+  assert.equal(game.player.cooldownMs, 90);
+});

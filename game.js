@@ -1642,8 +1642,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     }
     if (fire && p.cooldownMs <= 0) {
       const spec = weapon === 'powerlaser' ? laserSpec : shotTypes[weapon];
-      shootPlayerBullets(weapon);
       p.cooldownMs += spec.cooldownMs * (pulseMode(p) === 'rapidfire' ? 0.5 : 1);
+      shootPlayerBullets(weapon);
       audio.playShootSound();
     }
 
