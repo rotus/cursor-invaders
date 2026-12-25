@@ -16,8 +16,6 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   const WORLD = {
     width: canvas.width,
     height: canvas.height,
-    backgroundTop: '#071125',
-    backgroundBottom: '#040914',
   };
 
   const GAME_RULES = {
@@ -865,6 +863,100 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     console.log("✅ Fresh game initialization complete!");
   }
 
+  const displays = {
+    arcade: {
+      sky: '#091936', floor: '#040914', haze: '#41368655', panel: '#0c1c32',
+      accent: '#64ffc4', secondary: '#63dcff', record: '#ffda70', life: '#ff7184',
+    },
+    radar: {
+      sky: '#031611', floor: '#03110d', haze: '#0f663735', panel: '#062218',
+      accent: '#acff82', secondary: '#69efbd', record: '#dcffab', life: '#bdff60',
+    },
+    sunset: {
+      sky: '#120e30', floor: '#391636', haze: '#912c774a', panel: '#291438',
+      accent: '#ffb968', secondary: '#ff82cc', record: '#ffe599', life: '#ff7096',
+    },
+  };
+  let display = displays.arcade;
+  const styleButtons = document.querySelectorAll('[data-style]');
+  function selectDisplay(name) {
+    display = displays[name];
+    document.body.dataset.display = name;
+    for (const button of styleButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.style === name));
+    }
+  }
+
+  for (const button of styleButtons) {
+    button.addEventListener('click', () => {
+      selectDisplay(button.dataset.style);
+      button.blur();
+      try {
+        localStorage.setItem('cyberDefendersDisplay', button.dataset.style);
+      } catch {
+        // The display can still be changed with browser storage disabled.
+      }
+    });
+  }
+  try {
+    const saved = localStorage.getItem('cyberDefendersDisplay');
+    if (Object.hasOwn(displays, saved)) selectDisplay(saved);
+  } catch {
+    // Default to Arcade when storage is unavailable.
+  }
+
+  function drawRadar() {
+    ctx.save();
+    ctx.translate(400, 320);
+    ctx.strokeStyle = '#61ffb41c';
+    ctx.beginPath();
+    for (let r = 80; r <= 400; r += 80) {
+      ctx.moveTo(r, 0);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+    }
+    ctx.moveTo(-400, 0);
+    ctx.lineTo(400, 0);
+    ctx.moveTo(0, -320);
+    ctx.lineTo(0, 280);
+    ctx.stroke();
+    ctx.rotate(game.elapsedMs * 0.0006);
+    const sweep = ctx.createLinearGradient(0, -100, 0, 0);
+    sweep.addColorStop(0, '#62ffa000');
+    sweep.addColorStop(1, '#62ffa018');
+    ctx.fillStyle = sweep;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(480, -160);
+    ctx.lineTo(480, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSunset() {
+    const horizon = 446;
+    const sun = ctx.createLinearGradient(0, 350, 0, horizon);
+    sun.addColorStop(0, '#ff984c55');
+    sun.addColorStop(1, '#ff357a22');
+    ctx.fillStyle = sun;
+    for (let y = -80; y < 16; y += 8) {
+      const half = Math.round(Math.sqrt(80 ** 2 - y ** 2));
+      ctx.fillRect(400 - half, horizon - 16 + y, half * 2, y < -32 ? 7 : 4);
+    }
+    ctx.fillStyle = '#180f2d';
+    ctx.fillRect(0, horizon, WORLD.width, WORLD.height - horizon);
+    ctx.strokeStyle = '#ff63be35';
+    ctx.beginPath();
+    for (let x = -800; x <= 800; x += 80) {
+      ctx.moveTo(400 + x / 3, horizon);
+      ctx.lineTo(400 + x, WORLD.height);
+    }
+    for (const y of [0, 8, 20, 38, 65, 104, 153]) {
+      ctx.moveTo(0, horizon + y);
+      ctx.lineTo(WORLD.width, horizon + y);
+    }
+    ctx.stroke();
+  }
+
   /** Starfield background */
   const stars = Array.from({ length: 120 }, () => ({
     x: Math.random() * WORLD.width,
@@ -875,18 +967,20 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
   function drawBackground(deltaMs) {
     const g = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-    g.addColorStop(0, WORLD.backgroundTop);
-    g.addColorStop(1, WORLD.backgroundBottom);
+    g.addColorStop(0, display.sky);
+    g.addColorStop(1, display.floor);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
     const haze = ctx.createRadialGradient(580, 300, 10, 580, 300, 420);
-    haze.addColorStop(0, '#41368640');
+    haze.addColorStop(0, display.haze);
     haze.addColorStop(1, '#17203b00');
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    if (display === displays.radar) drawRadar();
+    if (display === displays.sunset) drawSunset();
     for (const star of stars) {
-      ctx.fillStyle = star.s > 0.45 ? '#b7f4ff' : '#607eaa';
+      ctx.fillStyle = star.s > 0.45 ? display.secondary : display.secondary + '60';
       ctx.beginPath();
       ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
       ctx.fill();
@@ -1118,55 +1212,94 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   const pressedKeys = bindGameInput(handleCommand, audio.unlock);
 
   /** UI drawing */
+  const heart = [0b0110110, 0b1111111, 0b1111111, 0b0111110, 0b0011100, 0b0001000];
+
   function drawHUD() {
     ctx.save();
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#081427';
-    ctx.fillRect(0, 0, WORLD.width, 54);
-    ctx.fillStyle = '#244362';
-    ctx.fillRect(0, 53, WORLD.width, 1);
-    function stat(x, label, value, color, align = 'left') {
+    ctx.fillStyle = display.panel;
+    ctx.fillRect(0, 0, WORLD.width, 58);
+    ctx.fillStyle = display.secondary + '55';
+    ctx.fillRect(0, 57, WORLD.width, 1);
+    for (const x of [152, 246, 554, 648]) ctx.fillRect(x, 12, 1, 34);
+
+    function label(x, title, align = 'center') {
       ctx.textAlign = align;
-      ctx.font = `8px ${ARCADE_FONT}`;
-      ctx.fillStyle = '#91accb';
-      ctx.fillText(label, x, 15);
-      ctx.font = `13px ${ARCADE_FONT}`;
-      ctx.fillStyle = color;
-      ctx.fillText(value, x, 35);
+      ctx.font = `9px ${ARCADE_FONT}`;
+      ctx.fillStyle = display.secondary;
+      ctx.fillText(title, x, 15);
     }
-    stat(22, 'SCORE', game.score.toLocaleString(), '#64ffc4');
-    stat(168, 'LIVES', String(game.lives), '#ff836d');
-    stat(400, 'WAVE', String(game.wave).padStart(2, '0'), '#59e7ff', 'center');
-    stat(620, 'SOUND', game.paused || !game.soundEnabled ? 'OFF' : 'ON', '#b9b3ff', 'center');
-    stat(778, 'HI-SCORE', game.highScore.toLocaleString(), '#ffda70', 'right');
+
+    function score(x, title, value, color, align) {
+      label(x, title, align);
+      ctx.font = `16px ${ARCADE_FONT}`;
+      ctx.fillStyle = color;
+      ctx.shadowBlur = 7;
+      ctx.shadowColor = color + '66';
+      ctx.fillText(String(value).padStart(6, '0'), x, 37, 124);
+      ctx.shadowBlur = 0;
+    }
+    score(16, 'SCORE', game.score, display.accent, 'left');
+    score(784, 'HI-SCORE', game.highScore, display.record, 'right');
+
+    label(199, 'LIVES');
+    ctx.fillStyle = display.life;
+    const count = game.lives > 4 ? 1 : game.lives;
+    const start = game.lives > 4 ? 173 : 199 - count * 9;
+    for (let i = 0; i < count; i++) {
+      for (let row = 0; row < heart.length; row++) {
+        for (let col = 0; col < 7; col++) {
+          if (heart[row] & (1 << col)) ctx.fillRect(start + i * 18 + col * 2, 31 + row * 2, 2, 2);
+        }
+      }
+    }
+    if (game.lives > 4 || !game.lives) {
+      ctx.font = `12px ${ARCADE_FONT}`;
+      ctx.fillText(game.lives ? 'x' + game.lives : '0', game.lives ? 209 : 199, 38);
+    }
+
+    label(601, 'SOUND');
+    const audible = game.soundEnabled && !game.paused;
+    ctx.fillStyle = audible ? display.accent : '#97a0aa';
+    ctx.font = `11px ${ARCADE_FONT}`;
+    ctx.fillText(audible ? 'ON' : 'OFF', 613, 38);
+    for (let i = 0; i < 4; i++) {
+      const height = audible ? 4 + 3 * i : 2;
+      ctx.fillRect(571 + i * 5, 44 - height, 3, height);
+    }
+
+    if (game.paused || !game.notifications.length) {
+      ctx.font = `14px ${ARCADE_FONT}`;
+      ctx.fillStyle = display.secondary;
+      ctx.fillText('WAVE ' + String(game.wave).padStart(2, '0'), 400, 21);
+      for (let i = 0; i < GAME_RULES.bossWave; i++) {
+        ctx.fillStyle = i < game.wave ? display.accent : display.secondary + '35';
+        ctx.fillRect(291 + i * 11, 36, 8, 5);
+      }
+    }
     ctx.restore();
   }
 
   function drawBanner(text, subtext) {
-    // Split subtext into lines for multi-line display
-    const lines = subtext.split('\n');
-    const lineHeight = 24;
-    const bannerHeight = 140 + (lines.length - 1) * lineHeight; // Adjust height for multiple lines
-    
-    ctx.fillStyle = 'rgba(5,10,20,0.8)';
-    drawRoundedRect(WORLD.width * 0.1, WORLD.height * 0.3, WORLD.width * 0.8, bannerHeight, 12, 'rgba(5,10,20,0.92)', '#1a2a44');
-    
-    // Draw title
-    ctx.fillStyle = '#62E9A6';
-    ctx.font = `18px ${ARCADE_FONT}`;
+    ctx.save();
+    ctx.fillStyle = display.panel + 'f5';
+    ctx.fillRect(138, 246, 524, 108);
+    ctx.fillStyle = display.secondary;
+    for (const x of [138, 662]) {
+      for (const y of [246, 354]) {
+        ctx.fillRect(x, y, x < 400 ? 24 : -24, 3);
+        ctx.fillRect(x, y, 3, y < 300 ? 16 : -16);
+      }
+    }
     ctx.textAlign = 'center';
-    ctx.fillText(text, WORLD.width / 2, WORLD.height * 0.3 + 48);
-    
-    // Draw each line of subtext
-    ctx.fillStyle = '#DDE7FF';
-    ctx.font = `12px ${ARCADE_FONT}`;
-    let startY = WORLD.height * 0.3 + 88;
-    
-    lines.forEach((line, index) => {
-      ctx.fillText(line.trim(), WORLD.width / 2, startY + (index * lineHeight));
-    });
-    
-    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = display.accent;
+    ctx.font = `21px ${ARCADE_FONT}`;
+    ctx.fillText(text, 400, 285);
+    ctx.fillStyle = '#e3edff';
+    ctx.font = `11px ${ARCADE_FONT}`;
+    ctx.fillText(subtext, 400, 322);
+    ctx.restore();
   }
 
   /** Rendering helpers */
@@ -1360,7 +1493,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       
       // Draw background box for better readability
       const textMetrics = ctx.measureText(notification.text);
-      const boxWidth = Math.min(344, textMetrics.width + 40);
+      const boxWidth = Math.min(300, textMetrics.width + 40);
       const boxHeight = 38;
       
       drawRoundedRect(
@@ -2283,11 +2416,11 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     // Draw banners and UI (unless fading)
     if (!game.fadeOut) {
       if (game.paused) {
-        drawBanner('⏸️ GAME PAUSED ⏸️', 'PRESS P TO RESUME DEFENSE');
+        drawBanner('PAUSED', 'PRESS P TO RESUME');
       } else if (game.gameOver) {
-        drawBanner('💀 GAME OVER 💀', 'EARTH INVADED! PRESS R TO DEFEND AGAIN');
+        drawBanner('GAME OVER', 'PRESS R TO RESTART');
       } else if (!game.gameplayStarted) {
-        drawBanner('🚨 CYBER THREAT DETECTED! 🚨', 'MOVE: ◀ ▶ or A D\nSHOOT: SPACE\nPAUSE: P | SOUND: S\nMOVE OR SHOOT TO START');
+        drawBanner('PLAYER READY', 'MOVE OR SHOOT TO START');
       }
       if (!game.paused) drawNotifications(game.notifications);
     }

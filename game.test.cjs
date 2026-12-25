@@ -23,8 +23,18 @@ function start(storage = new Map(), AudioContext) {
       classList: { toggle: (_, lit) => { lights[system].lit = lit; } },
     };
   }
+  const styles = ['arcade', 'radar', 'sunset'].map(style => ({
+    dataset: { style },
+    addEventListener(event, handler) { this[event] = handler; },
+    setAttribute(name, value) { this[name] = value; },
+    blur: noop,
+  }));
   const context = vm.createContext({
-    document: { querySelectorAll: () => Object.values(lights), getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }) },
+    document: {
+      body: { dataset: {} },
+      querySelectorAll: selector => selector === '[data-system]' ? Object.values(lights) : styles,
+      getElementById: () => ({ width: 800, height: 600, getContext: () => ctx }),
+    },
     window: { AudioContext, addEventListener: (event, fn) => { listeners[event] = fn; } },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     performance: { now: () => now },
@@ -41,6 +51,7 @@ function start(storage = new Map(), AudioContext) {
   return {
     game: context.game,
     lights,
+    styles,
     musicInterval: () => intervalMs,
     key: (key, repeat = false) => listeners.keydown({ key, repeat, preventDefault: noop }),
     blur: listeners.blur,
@@ -421,5 +432,22 @@ test('heavy shots trade speed and rate for damage, including rapid fire', () => 
         assert.equal(game.playerBullets[0].damage, damage);
       }
     }
+  }
+});
+
+test('style choices persist across reload and work during play with storage blocked', () => {
+  for (const store of [new Map(), null]) {
+    const { game, styles, frame, key } = start(store);
+    key('d');
+    frame();
+    game.score = 42.5;
+    for (const button of styles) {
+      button.click();
+      frame();
+      assert.equal(game.score, 42.5);
+      assert.equal(button['aria-pressed'], 'true');
+      assert.equal(styles.filter(style => style['aria-pressed'] === 'true').length, 1);
+    }
+    if (store) assert.equal(start(store).styles[2]['aria-pressed'], 'true');
   }
 });

@@ -11,7 +11,14 @@
   </head>
   <body>
     <main class="container">
-      <h1 class="title">Cyber Defenders</h1>
+      <header>
+        <h1 class="title">Cyber Defenders</h1>
+        <div class="themes" role="group" aria-label="Display style">
+          <button data-style="arcade" aria-pressed="true">A <span>Arcade</span></button>
+          <button data-style="radar" aria-pressed="false">B <span>Radar</span></button>
+          <button data-style="sunset" aria-pressed="false">C <span>Sunset</span></button>
+        </div>
+      </header>
       <div class="station">
         <canvas id="game" width="800" height="600" aria-label="Cyber Defenders playfield"></canvas>
         <aside aria-label="Ship systems">

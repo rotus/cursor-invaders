@@ -5,6 +5,7 @@ function bindGameInput(onCommand, unlockAudio) {
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === ' ' && event.target?.tagName === 'BUTTON') return;
     if (controls.has(key)) event.preventDefault();
     if (event.repeat) return;
     unlockAudio();
