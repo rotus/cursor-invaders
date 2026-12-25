@@ -27,7 +27,7 @@ function start(storage = new Map(), AudioContext) {
     dataset: { style },
     addEventListener(event, handler) { this[event] = handler; },
     setAttribute(name, value) { this[name] = value; },
-    blur: noop,
+    blur() { this.blurred = true; },
   }));
   const context = vm.createContext({
     document: {
@@ -442,7 +442,8 @@ test('style choices persist across reload and work during play with storage bloc
     frame();
     game.score = 42.5;
     for (const button of styles) {
-      button.click();
+      button.click({ detail: 0 });
+      assert.ok(!button.blurred);
       frame();
       assert.equal(game.score, 42.5);
       assert.equal(button['aria-pressed'], 'true');

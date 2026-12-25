@@ -888,9 +888,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   for (const button of styleButtons) {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', event => {
       selectDisplay(button.dataset.style);
-      button.blur();
+      if (event.detail > 0) button.blur();
       try {
         localStorage.setItem('cyberDefendersDisplay', button.dataset.style);
       } catch {
