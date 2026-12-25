@@ -25,7 +25,10 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 24px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 24px min(24px, 2%);
 }
 
 .title {
@@ -68,22 +71,8 @@ canvas#game {
   font-weight: bold;
 }
 
-.help .coin-message {
-  color: #FFFF00;
-  font-weight: bold;
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid #FFFF00;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
 @media (max-width: 860px) {
-  canvas#game { width: 95vw; height: auto; }
+  canvas#game { max-width: 100%; height: auto; box-sizing: border-box; }
   .help { 
     gap: 4px; 
     font-size: 9px; 

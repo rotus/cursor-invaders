@@ -7,7 +7,8 @@
 */
 
 // Arcade-style font configuration
-const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
+const ICON_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
 
 (function () {
   const canvas = document.getElementById('game');
@@ -176,449 +177,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     };
   }
 
-  /** Sound System */
-  const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-  
-  // Initialize audio context on first user interaction
-  document.addEventListener('click', () => {
-    if (audioContext.state === 'suspended') {
-      audioContext.resume();
-    }
-  }, { once: true });
-  
-  function createSound(frequency, duration, type = 'sine', volume = 0.1) {
-    if (!audioContext || !game.soundEnabled) return;
-    
-    const oscillator = audioContext.createOscillator();
-    const gainNode = audioContext.createGain();
-    
-    oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
-    
-    oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
-    oscillator.type = type;
-    
-    gainNode.gain.setValueAtTime(volume, audioContext.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
-    
-    oscillator.start(audioContext.currentTime);
-    oscillator.stop(audioContext.currentTime + duration);
-  }
-
-  function playShootSound() {
-    createSound(800, 0.1, 'square', 0.05);
-  }
-
-  function playEnemyDestroySound() {
-    // Multi-frequency explosion sound
-    createSound(200, 0.3, 'sawtooth', 0.08);
-    setTimeout(() => createSound(150, 0.2, 'square', 0.06), 50);
-    setTimeout(() => createSound(100, 0.1, 'triangle', 0.04), 100);
-  }
-
-  function playPlayerHitSound() {
-    // Funny "ouch" sound - descending tone with wobble
-    createSound(300, 0.2, 'sawtooth', 0.12);
-    setTimeout(() => createSound(250, 0.15, 'square', 0.1), 100);
-    setTimeout(() => createSound(180, 0.25, 'triangle', 0.08), 200);
-    setTimeout(() => createSound(120, 0.3, 'sine', 0.06), 350);
-  }
-
-  function playWaveCompleteSound() {
-    for (let i = 0; i < 3; i++) {
-      setTimeout(() => createSound(400 + i * 200, 0.2, 'sine', 0.06), i * 100);
-    }
-  }
-
-  function playPowerUpSound() {
-    // Ascending magical sound
-    createSound(400, 0.1, 'sine', 0.08);
-    setTimeout(() => createSound(600, 0.1, 'sine', 0.06), 50);
-    setTimeout(() => createSound(800, 0.2, 'sine', 0.04), 100);
-  }
-
-  function playRowClearSound() {
-    // Epic row clear sound - triumphant fanfare
-    createSound(440, 0.3, 'sine', 0.1); // A note
-    setTimeout(() => createSound(554, 0.3, 'sine', 0.08), 100); // C# note
-    setTimeout(() => createSound(659, 0.4, 'sine', 0.06), 200); // E note
-    setTimeout(() => createSound(880, 0.5, 'triangle', 0.04), 300); // High A note
-  }
-
-  function playExtraLifeSound() {
-    // Magical ascending life sound - very special
-    createSound(523, 0.2, 'sine', 0.1); // C note
-    setTimeout(() => createSound(659, 0.2, 'sine', 0.08), 150); // E note
-    setTimeout(() => createSound(784, 0.3, 'sine', 0.06), 300); // G note
-    setTimeout(() => createSound(1047, 0.4, 'triangle', 0.04), 450); // High C note
-    setTimeout(() => createSound(1319, 0.3, 'sine', 0.03), 600); // High E note
-  }
-
-  function playGameOverSound() {
-    // Dramatic descending game over sound
-    createSound(220, 0.4, 'square', 0.15); // Low A
-    setTimeout(() => createSound(196, 0.4, 'square', 0.12), 200); // G
-    setTimeout(() => createSound(174, 0.4, 'square', 0.10), 400); // F
-    setTimeout(() => createSound(146, 0.6, 'sawtooth', 0.08), 600); // D
-    setTimeout(() => createSound(110, 0.8, 'triangle', 0.06), 800); // Very low A
-  }
-
-  // Boss-specific sound effects
-  function playBossAppearSound() {
-    // Deep, ominous boss entrance sound
-    createSound(80, 1, 'sawtooth', 0.2);
-    setTimeout(() => createSound(120, 0.8, 'sawtooth', 0.18), 300);
-    setTimeout(() => createSound(200, 0.6, 'triangle', 0.15), 800);
-  }
-
-  function playDragonRoarSound() {
-    // Fierce dragon roar
-    createSound(150, 0.3, 'sawtooth', 0.25);
-    setTimeout(() => createSound(100, 0.4, 'square', 0.20), 100);
-    setTimeout(() => createSound(60, 0.5, 'triangle', 0.15), 300);
-  }
-
-  function playFireBombSound() {
-    // Explosive whoosh and boom
-    createSound(400, 0.2, 'square', 0.18);
-    setTimeout(() => createSound(200, 0.4, 'sawtooth', 0.15), 100);
-    setTimeout(() => createSound(80, 0.3, 'triangle', 0.12), 300);
-  }
-
-  function playBossDefeatedSound() {
-    // Triumphant victory fanfare
-    const melody = [
-      {freq: 261.63, delay: 0},    // C
-      {freq: 329.63, delay: 150},  // E
-      {freq: 392.00, delay: 300},  // G
-      {freq: 523.25, delay: 450},  // High C
-      {freq: 659.25, delay: 600},  // High E
-    ];
-    melody.forEach(({freq, delay}) => {
-      setTimeout(() => createSound(freq, 0.5, 'triangle', 0.15), delay);
-    });
-  }
-
-  /** Background Music System - Atari 8-bit Style Soundtracks */
-  let currentBackgroundMusic = {
-    intervalId: null,
-    trackNumber: 0, // 0 = no music, 1-5 = different tracks
-    gainNode: null,
-    oscillators: []
-  };
-
-  function stopBackgroundMusic() {
-    console.log('🎵 Stopping background music...');
-    
-    // Clear the interval timer
-    if (currentBackgroundMusic.intervalId) {
-      clearInterval(currentBackgroundMusic.intervalId);
-      currentBackgroundMusic.intervalId = null;
-    }
-    
-    // Stop all playing oscillators immediately
-    currentBackgroundMusic.oscillators.forEach(osc => {
-      try {
-        if (osc && osc.stop) {
-          osc.stop(audioContext.currentTime);
-        }
-        if (osc && osc.disconnect) {
-          osc.disconnect();
-        }
-      } catch (e) {
-        // Ignore errors from already stopped oscillators
-      }
-    });
-    
-    // Clear the oscillators array
-    currentBackgroundMusic.oscillators = [];
-    currentBackgroundMusic.trackNumber = 0;
-    
-    console.log('🎵 Background music stopped');
-  }
-
-  function createBgNote(freq, duration, type = 'square', volume = 0.03, startDelay = 0) {
-    if (!audioContext || !game.soundEnabled || game.musicDisabled) return null;
-    
-    setTimeout(() => {
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-      
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-      
-      oscillator.frequency.setValueAtTime(freq, audioContext.currentTime);
-      oscillator.type = type;
-      
-      gainNode.gain.setValueAtTime(0, audioContext.currentTime);
-      gainNode.gain.linearRampToValueAtTime(volume, audioContext.currentTime + 0.05);
-      gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration - 0.05);
-      
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + duration);
-      
-      currentBackgroundMusic.oscillators.push(oscillator);
-      
-      // Clean up oscillator reference after it stops
-      setTimeout(() => {
-        const index = currentBackgroundMusic.oscillators.indexOf(oscillator);
-        if (index > -1) currentBackgroundMusic.oscillators.splice(index, 1);
-      }, duration * 1000);
-    }, startDelay);
-  }
-
-  // Track 1: Classic Space Invaders - Iconic descending tension
-  function playBackgroundTrack1() {
-    if (currentBackgroundMusic.trackNumber === 1) return;
-    if (game.musicDisabled) return;
-    stopBackgroundMusic();
-    currentBackgroundMusic.trackNumber = 1;
-    
-    const playMelody = () => {
-      if (!game.soundEnabled || game.musicDisabled || currentBackgroundMusic.trackNumber !== 1) return;
-      
-      // Classic Space Invaders descending chromatic progression
-      const melody = [
-        {freq: 220.00, time: 0, dur: 0.5},     // A
-        {freq: 207.65, time: 0.6, dur: 0.5},   // G#
-        {freq: 196.00, time: 1.2, dur: 0.5},   // G
-        {freq: 185.00, time: 1.8, dur: 0.5},   // F#
-        {freq: 174.61, time: 2.4, dur: 0.8},   // F (longer)
-      ];
-      
-      // Simple bass pulse
-      const bass = [
-        {freq: 55.00, time: 0, dur: 0.3},      // Low A pulse
-        {freq: 55.00, time: 1.2, dur: 0.3},    
-        {freq: 55.00, time: 2.4, dur: 0.3},
-      ];
-      
-      melody.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.035, note.time * 1000);
-      });
-      
-      bass.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.02, note.time * 1000);
-      });
-    };
-    
-    playMelody();
-    currentBackgroundMusic.intervalId = setInterval(playMelody, 3200);
-  }
-
-  // Track 2: Cosmic Drift - Floating in space ambience
-  function playBackgroundTrack2() {
-    if (currentBackgroundMusic.trackNumber === 2) return;
-    if (game.musicDisabled) return;
-    stopBackgroundMusic();
-    currentBackgroundMusic.trackNumber = 2;
-    
-    const playMelody = () => {
-      if (!game.soundEnabled || game.musicDisabled || currentBackgroundMusic.trackNumber !== 2) return;
-      
-      // Floating space melody - pentatonic scale for otherworldly feel
-      const melody = [
-        {freq: 130.81, time: 0, dur: 1.2},     // Low C
-        {freq: 146.83, time: 1.5, dur: 1.0},   // D
-        {freq: 196.00, time: 2.8, dur: 1.5},   // G
-        {freq: 220.00, time: 4.5, dur: 1.0},   // A
-        {freq: 261.63, time: 6.0, dur: 2.0},   // High C (longer)
-      ];
-      
-      // Deep space pulse
-      const pulse = [
-        {freq: 65.41, time: 0, dur: 0.2},      // Low pulse
-        {freq: 65.41, time: 2, dur: 0.2},      
-        {freq: 65.41, time: 4, dur: 0.2},
-        {freq: 65.41, time: 6, dur: 0.2},
-      ];
-      
-      // Ethereal space tones
-      const ambient = [
-        {freq: 523.25, time: 1, dur: 3.0},     // High C pad
-        {freq: 587.33, time: 4, dur: 3.0},     // D pad
-      ];
-      
-      melody.forEach(note => {
-        createBgNote(note.freq, note.dur, 'sine', 0.025, note.time * 1000);
-      });
-      
-      pulse.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.015, note.time * 1000);
-      });
-      
-      ambient.forEach(note => {
-        createBgNote(note.freq, note.dur, 'triangle', 0.012, note.time * 1000);
-      });
-    };
-    
-    playMelody();
-    currentBackgroundMusic.intervalId = setInterval(playMelody, 8000);
-  }
-
-  // Track 3: Battle Stations - Military space combat theme
-  function playBackgroundTrack3() {
-    if (currentBackgroundMusic.trackNumber === 3) return;
-    if (game.musicDisabled) return;
-    stopBackgroundMusic();
-    currentBackgroundMusic.trackNumber = 3;
-    
-    const playMelody = () => {
-      if (!game.soundEnabled || game.musicDisabled || currentBackgroundMusic.trackNumber !== 3) return;
-      
-      // Military space battle melody - fifths for power
-      const melody = [
-        {freq: 146.83, time: 0, dur: 0.3},     // D
-        {freq: 220.00, time: 0.4, dur: 0.3},   // A (perfect fifth)
-        {freq: 146.83, time: 0.8, dur: 0.3},   // D
-        {freq: 220.00, time: 1.2, dur: 0.3},   // A
-        {freq: 174.61, time: 1.6, dur: 0.4},   // F
-        {freq: 261.63, time: 2.2, dur: 0.4},   // C (fifth)
-        {freq: 293.66, time: 2.8, dur: 0.6},   // D (resolve)
-      ];
-      
-      // Driving bass line - like a space engine
-      const bass = [
-        {freq: 73.42, time: 0, dur: 0.2},      // Low D
-        {freq: 73.42, time: 0.3, dur: 0.2},    
-        {freq: 73.42, time: 0.6, dur: 0.2},
-        {freq: 73.42, time: 0.9, dur: 0.2},
-        {freq: 87.31, time: 1.4, dur: 0.4},    // Low F
-        {freq: 73.42, time: 2.0, dur: 0.8},    // Back to D
-      ];
-      
-      // Staccato accent notes
-      const accents = [
-        {freq: 440.00, time: 0.5, dur: 0.1},   // Sharp accent
-        {freq: 440.00, time: 1.3, dur: 0.1},
-        {freq: 523.25, time: 2.5, dur: 0.15},  // Higher accent
-      ];
-      
-      melody.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.04, note.time * 1000);
-      });
-      
-      bass.forEach(note => {
-        createBgNote(note.freq, note.dur, 'sawtooth', 0.03, note.time * 1000);
-      });
-      
-      accents.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.02, note.time * 1000);
-      });
-    };
-    
-    playMelody();
-    currentBackgroundMusic.intervalId = setInterval(playMelody, 3600);
-  }
-
-  // Track 4: Nebula Explorer - Deep space exploration
-  function playBackgroundTrack4() {
-    if (currentBackgroundMusic.trackNumber === 4) return;
-    if (game.musicDisabled) return;
-    stopBackgroundMusic();
-    currentBackgroundMusic.trackNumber = 4;
-    
-    const playMelody = () => {
-      if (!game.soundEnabled || game.musicDisabled || currentBackgroundMusic.trackNumber !== 4) return;
-      
-      // Mysterious exploration melody - whole tone scale for alien feel
-      const melody = [
-        {freq: 261.63, time: 0, dur: 1.8},     // C
-        {freq: 293.66, time: 2.2, dur: 1.8},   // D (whole step)
-        {freq: 329.63, time: 4.4, dur: 1.8},   // E (whole step)
-        {freq: 369.99, time: 6.6, dur: 1.8},   // F# (whole step)
-        {freq: 415.30, time: 8.8, dur: 2.4},   // G# (whole step, longer)
-      ];
-      
-      // Deep space drone
-      const drone = [
-        {freq: 32.70, time: 0, dur: 6.0},      // Very low C drone
-        {freq: 36.71, time: 6.0, dur: 5.0},    // Low D drone
-      ];
-      
-      // Twinkling space sounds - like distant stars
-      const twinkles = [
-        {freq: 1046.5, time: 1.5, dur: 0.3},   // High C twinkle
-        {freq: 1174.7, time: 3.8, dur: 0.3},   // High D twinkle
-        {freq: 1318.5, time: 7.2, dur: 0.3},   // High E twinkle
-        {freq: 1480.0, time: 9.5, dur: 0.4},   // High F# twinkle
-      ];
-      
-      melody.forEach(note => {
-        createBgNote(note.freq, note.dur, 'sine', 0.03, note.time * 1000);
-      });
-      
-      drone.forEach(note => {
-        createBgNote(note.freq, note.dur, 'triangle', 0.01, note.time * 1000);
-      });
-      
-      twinkles.forEach(note => {
-        createBgNote(note.freq, note.dur, 'triangle', 0.015, note.time * 1000);
-      });
-    };
-    
-    playMelody();
-    currentBackgroundMusic.intervalId = setInterval(playMelody, 11000);
-  }
-
-  // Track 5: Red Alert - Urgent space battle emergency
-  function playBackgroundTrack5() {
-    if (currentBackgroundMusic.trackNumber === 5) return;
-    if (game.musicDisabled) return;
-    stopBackgroundMusic();
-    currentBackgroundMusic.trackNumber = 5;
-    
-    const playMelody = () => {
-      if (!game.soundEnabled || game.musicDisabled || currentBackgroundMusic.trackNumber !== 5) return;
-      
-      // Urgent alarm-like melody - minor seconds for tension
-      const melody = [
-        {freq: 220.00, time: 0, dur: 0.2},     // A
-        {freq: 233.08, time: 0.25, dur: 0.2}, // A# (minor second - tense)
-        {freq: 220.00, time: 0.5, dur: 0.2},  // A
-        {freq: 207.65, time: 0.75, dur: 0.2}, // G# (descending)
-        {freq: 196.00, time: 1.0, dur: 0.3},  // G (longer)
-        {freq: 185.00, time: 1.4, dur: 0.3},  // F#
-        {freq: 174.61, time: 1.8, dur: 0.4},  // F (resolve lower)
-      ];
-      
-      // Fast, driving bass - like emergency engines
-      const bass = [
-        {freq: 55.00, time: 0, dur: 0.15},     // Low A staccato
-        {freq: 55.00, time: 0.2, dur: 0.15},
-        {freq: 55.00, time: 0.4, dur: 0.15},
-        {freq: 55.00, time: 0.6, dur: 0.15},
-        {freq: 49.00, time: 0.8, dur: 0.2},    // Low G
-        {freq: 43.65, time: 1.1, dur: 0.2},    // Low F#
-        {freq: 41.20, time: 1.4, dur: 0.8},    // Low E (sustain)
-      ];
-      
-      // Alarm blips - high frequency alerts
-      const alerts = [
-        {freq: 880.00, time: 0.1, dur: 0.05},  // Sharp blip
-        {freq: 880.00, time: 0.3, dur: 0.05},
-        {freq: 880.00, time: 0.7, dur: 0.05},
-        {freq: 932.33, time: 1.2, dur: 0.08},  // Higher blip
-        {freq: 987.77, time: 1.6, dur: 0.1},   // Highest blip
-      ];
-      
-      melody.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.04, note.time * 1000);
-      });
-      
-      bass.forEach(note => {
-        createBgNote(note.freq, note.dur, 'sawtooth', 0.035, note.time * 1000);
-      });
-      
-      alerts.forEach(note => {
-        createBgNote(note.freq, note.dur, 'square', 0.02, note.time * 1000);
-      });
-    };
-    
-    playMelody();
-    currentBackgroundMusic.intervalId = setInterval(playMelody, 2200);
-  }
-
   /** Explosion System */
   function createExplosion(x, y, color = '#FF6B6B', size = 20) {
     const particles = [];
@@ -640,14 +198,15 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
   }
 
   function updateExplosions(explosions, delta) {
+    const frames = delta * 60;
     for (let i = explosions.length - 1; i >= 0; i--) {
       const explosion = explosions[i];
       for (let j = explosion.length - 1; j >= 0; j--) {
         const particle = explosion[j];
-        particle.x += particle.vx;
-        particle.y += particle.vy;
-        particle.life -= 1;
-        particle.vy += 0.1; // gravity
+        particle.x += particle.vx * frames;
+        particle.y += particle.vy * frames;
+        particle.life -= frames;
+        particle.vy += 0.1 * frames; // gravity
         
         if (particle.life <= 0) {
           explosion.splice(j, 1);
@@ -674,18 +233,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       }
     }
   }
-
-  /** Input handling */
-  const pressedKeys = new Set();
-  window.addEventListener('keydown', (e) => {
-    pressedKeys.add(e.key.toLowerCase());
-    if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(e.key.toLowerCase())) {
-      e.preventDefault();
-    }
-  });
-  window.addEventListener('keyup', (e) => {
-    pressedKeys.delete(e.key.toLowerCase());
-  });
 
   /** Rectangle collision */
   function rectsOverlap(a, b) {
@@ -722,7 +269,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
 
   /** Dragon Boss System 🐉 */
   function createDragonBoss() {
-    playBossAppearSound();
+    audio.playBossAppearSound();
     return {
       x: WORLD.width / 2 - 40,
       y: 80,
@@ -730,8 +277,8 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       h: 60,
       health: GAME_RULES.bossHealth,
       maxHealth: GAME_RULES.bossHealth,
-      lastFireBombMs: 0,
-      lastBulletAttackMs: 0,
+      lastFireBombMs: game.elapsedMs,
+      lastBulletAttackMs: game.elapsedMs,
       moveDirection: 1,
       movePhase: 0, // For sinusoidal movement
       isRageMode: false,
@@ -749,7 +296,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     if (healthRatio <= GAME_RULES.rageThreshold && !boss.isRageMode) {
       boss.isRageMode = true;
       boss.rageStartTime = nowMs;
-      playDragonRoarSound();
+      audio.playDragonRoarSound();
     }
 
     // Movement pattern - serpentine/sinusoidal movement
@@ -790,7 +337,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
   }
 
   function createFireBomb(x, y) {
-    playFireBombSound();
+    audio.playFireBombSound();
     game.enemyBullets.push({
       x: x - 8,
       y: y,
@@ -847,7 +394,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     }
 
     // Dragon body (main emoji)
-    ctx.font = `${boss.h}px serif`;
+    ctx.font = `${boss.h}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
@@ -935,7 +482,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     }
   }
 
-  function updateBossDeathAnimation(nowMs) {
+  function updateBossDeathAnimation(nowMs, delta) {
     if (!game.bossDefeated) return;
     
     const elapsed = nowMs - game.deathAnimationStartTime;
@@ -943,7 +490,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     // Phase 1: Continuous explosions (0-3 seconds)
     if (elapsed < 3000 && game.boss) {
       // Create random explosions on the dragon
-      if (Math.random() < 0.3) { // 30% chance each frame
+      if (Math.random() < 1 - 0.7 ** (delta * 60)) {
         const expX = game.boss.x + Math.random() * game.boss.w;
         const expY = game.boss.y + Math.random() * game.boss.h;
         const colors = ['#FF6600', '#FF0000', '#FFAA00', '#FF4500'];
@@ -958,7 +505,8 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     
     // Phase 2: Final mega explosion and disappear (3-4 seconds)
     else if (elapsed >= 3000 && elapsed < 4000 && game.boss) {
-      if (elapsed > 3000 && elapsed < 3100) { // Only first 100ms of this phase
+      if (!game.boss.finalExplosion) {
+        game.boss.finalExplosion = true;
         // Create massive final explosion
         const centerX = game.boss.x + game.boss.w / 2;
         const centerY = game.boss.y + game.boss.h / 2;
@@ -976,13 +524,10 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
           }
         }
         
-        // Remove boss after explosion
-        setTimeout(() => {
-          game.boss = null;
-        }, 500);
       }
+      if (elapsed >= 3500) game.boss = null;
     }
-    
+
     // Phase 3: Start victory screen (4-10 seconds) 
     else if (elapsed >= 4000 && elapsed < 10000) {
       if (!game.victoryScreen) {
@@ -1019,7 +564,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       const scale = 1 + Math.sin(elapsed * 0.005) * 0.3;
       const fontSize = game.boss.h * scale;
       
-      ctx.font = `${fontSize}px serif`;
+      ctx.font = `${fontSize}px ${ICON_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       
@@ -1066,7 +611,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     ctx.fillText('🐉 CYBER DRAGON DEFEATED! 🐉', WORLD.width / 2, 170);
     
     // Game statistics
-    const gameTime = Math.floor((nowMs - game.gameStartTime) / 1000);
+    const gameTime = Math.floor(game.elapsedMs / 1000);
     const minutes = Math.floor(gameTime / 60);
     const seconds = gameTime % 60;
     const timeStr = `${minutes}:${seconds.toString().padStart(2, '0')}`;
@@ -1155,11 +700,10 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
   function startFadeTransition() {
     console.log("🎬 Starting fade transition...");
     if (game.soundEnabled) {
-      createSound(440, 0.3, 'sine', 0.1); // Gentle transition sound
+      audio.createSound(440, 0.3, 'sine', 0.1); // Gentle transition sound
     }
     game.fadeOut = true;
     game.fadeStartTime = performance.now();
-    game.fadeComplete = false;
   }
 
   function updateFadeTransition(nowMs) {
@@ -1168,10 +712,9 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     const elapsed = nowMs - game.fadeStartTime;
     const fadeDuration = 2000; // 2 seconds fade
     
-    if (elapsed >= fadeDuration && !game.fadeComplete) {
+    if (elapsed >= fadeDuration) {
       console.log("🔄 Fade complete, initializing fresh game...");
       // Fade is complete, initialize fresh game
-      game.fadeComplete = true;
       initializeGameFromScratch();
     }
   }
@@ -1220,7 +763,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     game.lastEnemyFireMs = 0;
     game.paused = false;
     game.gameOver = false;
-    game.musicDisabled = false; // Reset music toggle on new game
     game.gameplayStarted = false; // Reset gameplay tracking
     
     // Reset all victory and transition states
@@ -1230,20 +772,10 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     game.victoryStartTime = 0;
     game.fadeOut = false;
     game.fadeStartTime = 0;
-    game.fadeComplete = false;
-    game.gameStartTime = performance.now();
+    game.elapsedMs = 0;
     
-    // Show fresh start notification and start default music
-    setTimeout(() => {
-      if (game.wave === 1 && game.score === 0) {
-        game.notifications.push(createNotification('🌟 DEFENSE SYSTEM ONLINE!', '#00FFFF'));
-        // Start default background music (Cosmic Drift)
-        if (!game.musicDisabled) {
-          playBackgroundTrack2();
-        }
-      }
-    }, 500); // Half second delay to let everything settle
-    
+    pressedKeys.clear();
+    audio.stopBackgroundMusic();
     console.log("✅ Fresh game initialization complete!");
   }
 
@@ -1346,7 +878,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       ally.cooldownMs = shotCooldown;
     }
     
-    if (ally.flashFrames > 0) ally.flashFrames -= 1;
+    if (ally.flashFrames > 0) ally.flashFrames -= delta * 60;
   }
 
   function drawAlly(ally) {
@@ -1452,7 +984,28 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     };
   }
 
-  /** Game state */
+  const scoreKey = 'cyberDefendersHighScore';
+
+  function loadHighScore() {
+    try {
+      const score = Number(localStorage.getItem(scoreKey));
+      return Number.isFinite(score) && score > 0 ? score : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function saveHighScore() {
+    game.highScore = Math.max(game.highScore, loadHighScore());
+    if (game.score <= game.highScore) return;
+    game.highScore = game.score;
+    try {
+      localStorage.setItem(scoreKey, String(game.highScore));
+    } catch {
+      // Keep the session record when browser storage is unavailable.
+    }
+  }
+
   const game = {
     player: createPlayer(),
     playerBullets: [],
@@ -1465,7 +1018,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     laserBeam: null, // Active laser beam
     boss: null, // Current boss (if any)
     score: 0,
-    highScore: parseInt(localStorage.getItem('cyberDefendersHighScore')) || 0,
+    highScore: loadHighScore(),
     lives: GAME_RULES.initialLives,
     wave: 1,
     lastEnemyFireMs: 0,
@@ -1479,15 +1032,18 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     deathAnimationStartTime: 0,
     victoryScreen: false,
     victoryStartTime: 0,
-    gameStartTime: performance.now(), // Track game duration
+    elapsedMs: 0,
     // Fade transition states
     fadeOut: false,
     fadeStartTime: 0,
-    fadeComplete: false
   };
+
+  const audio = createGameAudio(game);
+  const pressedKeys = bindGameInput(handleCommand, audio.unlock);
 
   /** UI drawing */
   function drawHUD() {
+    ctx.textAlign = "left";
     ctx.fillStyle = 'rgba(10,20,40,0.7)';
     drawRoundedRect(12, 10, WORLD.width - 24, 50, 8, 'rgba(10,20,40,0.55)', '#1a2a44');
     ctx.fillStyle = '#DDE7FF';
@@ -1673,7 +1229,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       // Draw fire bomb with explosive fiery effect
       ctx.save();
       
-      b.life = (b.life || 0) + 1;
       const pulse = 1 + Math.sin(b.life * 0.2) * 0.4;
       
       // Outer fire glow
@@ -1794,7 +1349,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     ctx.fill();
     
     // Draw emoji
-    ctx.font = `${size * 0.7}px Arial`;
+    ctx.font = `${size * 0.7}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
@@ -1804,29 +1359,29 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
   }
 
   /** Notification System */
-  function createNotification(text, color = '#62E9A6') {
-    return {
-      text: text,
+  function showNotification(text, color = '#62E9A6') {
+    game.notifications = [{
+      text,
       x: WORLD.width / 2,
-      y: WORLD.height / 2 - 80, // Moved up more to avoid banner overlap
+      y: 145,
       color: color,
       alpha: 1.0,
       scale: 1.3, // Slightly larger for better visibility
       life: 180, // frames (about 3 seconds at 60fps) - longer duration
       maxLife: 180,
-    };
+    }];
   }
 
   function updateNotifications(notifications, delta) {
     for (let i = notifications.length - 1; i >= 0; i--) {
       const notification = notifications[i];
-      notification.life -= 1;
+      notification.life -= delta * 60;
       
       // Fade out and scale down over time
       const lifePercent = notification.life / notification.maxLife;
       notification.alpha = Math.max(0, lifePercent);
       notification.scale = 1.2 + (1 - lifePercent) * 0.3; // Grow slightly as it fades
-      notification.y -= 0.5; // Float upward
+      notification.y -= delta * 10; // Float upward
       
       if (notification.life <= 0) {
         notifications.splice(i, 1);
@@ -1844,7 +1399,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       
       // Draw background box for better readability
       const textMetrics = ctx.measureText(notification.text);
-      const boxWidth = textMetrics.width + 40;
+      const boxWidth = Math.min(WORLD.width - 20, textMetrics.width + 40);
       const boxHeight = 45;
       
       drawRoundedRect(
@@ -1868,7 +1423,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       ctx.shadowOffsetX = 2;
       ctx.shadowOffsetY = 2;
       
-      ctx.fillText(notification.text, notification.x, notification.y);
+      ctx.fillText(notification.text, notification.x, notification.y, boxWidth - 40);
       ctx.restore();
     }
   }
@@ -1898,7 +1453,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
         const y = startY;
         
         // Draw mini power-up icon
-        ctx.font = '20px Arial';
+        ctx.font = `20px ${ICON_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = powerUpType.color;
@@ -1916,7 +1471,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       const hitsRemaining = game.player.maxShieldHits - game.player.shieldHits;
       
       // Shield icon with counter
-      ctx.font = '16px Arial';
+      ctx.font = `16px ${ICON_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#4169E1';
@@ -2001,7 +1556,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 6, gradient, stroke);
     
     // Robot emoji as base
-    ctx.font = `${Math.min(w, h) * 0.7}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFD700';
@@ -2033,7 +1588,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 4, secondary, stroke);
     
     // Bug emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🐛', x + w/2, y + h/2);
@@ -2067,7 +1622,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 8, secondary, stroke);
     
     // Microbe emoji
-    ctx.font = `${Math.min(w, h) * 0.9}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.9}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🦠', centerX, centerY);
@@ -2089,13 +1644,13 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 5, secondary, stroke);
     
     // Skull emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('💀', x + w/2, y + h/2);
     
     // Warning symbols around
-    ctx.font = `${Math.min(w, h) * 0.3}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
     ctx.fillText('⚠️', x + w - 4, y + 4);
   }
 
@@ -2108,13 +1663,13 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 6, gradient, stroke);
     
     // Horse emoji
-    ctx.font = `${Math.min(w, h) * 0.7}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🐴', x + w/2, y + h/2);
     
     // Hidden danger indicator
-    ctx.font = `${Math.min(w, h) * 0.3}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
     ctx.fillText('🎁', x + 2, y + h - 8);
     
     // Suspicious glow
@@ -2134,13 +1689,13 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 4, gradient, stroke);
     
     // Lock emoji
-    ctx.font = `${Math.min(w, h) * 0.6}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.6}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🔒', x + w/2, y + h/2 - 2);
     
     // Money demand indicator
-    ctx.font = `${Math.min(w, h) * 0.25}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.25}px ${ICON_FONT}`;
     ctx.fillText('💰', x + w - 6, y + h - 6);
     
     // Warning border
@@ -2160,7 +1715,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     drawRoundedRect(x, y, w, h, 8, gradient, stroke);
     
     // Eye emoji
-    ctx.font = `${Math.min(w, h) * 0.8}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.8}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('👁️', x + w/2, y + h/2);
@@ -2179,7 +1734,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     ctx.globalAlpha = 1;
     
     // Privacy breach indicator
-    ctx.font = `${Math.min(w, h) * 0.25}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.25}px ${ICON_FONT}`;
     ctx.fillText('📡', x + 2, y + 6);
   }
 
@@ -2199,13 +1754,13 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     }
     
     // Gear emoji (system component)
-    ctx.font = `${Math.min(w, h) * 0.7}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.7}px ${ICON_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('⚙️', x + w/2, y + h/2);
     
     // Root access indicator
-    ctx.font = `${Math.min(w, h) * 0.3}px Arial`;
+    ctx.font = `${Math.min(w, h) * 0.3}px ${ICON_FONT}`;
     ctx.fillText('🔓', x + w - 8, y + 4);
     
     // System infiltration lines
@@ -2228,11 +1783,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     if (pressedKeys.has('arrowleft') || pressedKeys.has('a')) move -= 1;
     if (pressedKeys.has('arrowright') || pressedKeys.has('d')) move += 1;
     
-    // Mark gameplay as started when player first moves
-    if (move !== 0 && !game.gameplayStarted) {
-      game.gameplayStarted = true;
-    }
-    
     // Apply speed boost
     const currentSpeed = p.powerUps.has('speed') ? p.speed * 1.5 : p.speed;
     p.x += move * currentSpeed * delta;
@@ -2249,17 +1799,12 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     const canShoot = game.playerBullets.length < maxBullets;
     
     if ((pressedKeys.has(' ') || pressedKeys.has('space')) && p.cooldownMs <= 0 && canShoot) {
-      // Mark gameplay as started when player first shoots
-      if (!game.gameplayStarted) {
-        game.gameplayStarted = true;
-      }
-      
       shootPlayerBullets();
       p.cooldownMs = shotCooldown;
-      playShootSound();
+      audio.playShootSound();
     }
 
-    if (p.flashFrames > 0) p.flashFrames -= 1;
+    if (p.flashFrames > 0) p.flashFrames -= delta * 60;
   }
 
   function shootPlayerBullets() {
@@ -2363,7 +1908,10 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       b.y += b.vy * delta;
       if (b.vx) b.x += b.vx * delta; // Handle horizontal movement for spread shots
     }
-    for (const b of game.enemyBullets) b.y += b.vy * delta;
+    for (const b of game.enemyBullets) {
+      b.y += b.vy * delta;
+      if (b.type === 'firebomb') b.life += delta * 60;
+    }
 
     game.playerBullets = game.playerBullets.filter((b) => 
       b.y + b.h > 0 && b.x + b.w > 0 && b.x < WORLD.width);
@@ -2379,29 +1927,22 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       endY: 0, // Top of screen
       duration: 150, // milliseconds
       timeRemaining: 150,
-      damage: 3, // High damage
+      bossDamageRemainder: 0,
       color: '#FF0000',
       glowColor: '#FFAA00',
       intensity: 1.0, // For pulsing effect
       hitEnemies: new Set(), // Track which enemies were hit to prevent multiple hits
-      hitBoss: false, // Track if boss was hit this frame
     };
   }
 
   function updateLaserBeam(laser, delta) {
     if (!laser) return null;
     
-    laser.timeRemaining -= delta * 1000;
+    const activeMs = Math.min(laser.timeRemaining, delta * 1000);
+    handleLaserCollisions(laser, activeMs);
+    laser.timeRemaining -= activeMs;
     laser.intensity = Math.max(0.3, laser.timeRemaining / laser.duration);
-    
-    // Reset hit flags each frame so laser can continue damaging
-    laser.hitBoss = false;
-    
-    if (laser.timeRemaining <= 0) {
-      return null; // Laser expired
-    }
-    
-    return laser;
+    return laser.timeRemaining > 0 ? laser : null;
   }
 
   function drawLaserBeam(laser) {
@@ -2450,11 +1991,9 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     ctx.restore();
   }
 
-  function handleLaserCollisions(laser) {
-    if (!laser) return;
-    
+  function handleLaserCollisions(laser, activeMs) {
     // Check collision with boss first
-    if (game.boss && !laser.hitBoss) {
+    if (game.boss) {
       const bossCenterX = game.boss.x + game.boss.w / 2;
       const beamLeft = laser.x - laser.width / 2;
       const beamRight = laser.x + laser.width / 2;
@@ -2463,19 +2002,19 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       if (bossCenterX >= beamLeft && bossCenterX <= beamRight &&
           game.boss.y + game.boss.h >= laser.endY && game.boss.y <= laser.y) {
         
-        // Boss hit by laser! Apply massive damage
-        const laserDamage = 8; // Laser does significant damage to boss per frame
-        game.boss.health -= laserDamage;
-        game.boss.health = Math.max(0, game.boss.health);
-        laser.hitBoss = true; // Prevent multiple hits per frame
-        
+        // Preserve 8 damage per 60 Hz tick, including partial frames.
+        laser.bossDamageRemainder += activeMs * 480 / 1000;
+        const damage = Math.round(laser.bossDamageRemainder);
+        laser.bossDamageRemainder -= damage;
+        game.boss.health = Math.max(0, game.boss.health - damage);
+
         // Create explosion effects on boss
         const explosionX = laser.x + Math.random() * laser.width - laser.width / 2;
         const explosionY = game.boss.y + Math.random() * game.boss.h;
         game.explosions.push(createExplosion(explosionX, explosionY, '#FF6600', 20));
         
         if (game.boss.health > 0) {
-          playEnemyDestroySound();
+          audio.playEnemyDestroySound();
         }
       }
     }
@@ -2505,7 +2044,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
         const explosionY = enemy.y + enemy.h / 2;
         game.explosions.push(createExplosion(explosionX, explosionY, enemy.type.color));
         
-        playEnemyDestroySound();
+        audio.playEnemyDestroySound();
         checkRowClear(enemy);
         
         // Random power-up drop
@@ -2520,7 +2059,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
   function updatePowerUps(delta) {
     for (const p of game.powerUps) {
       p.y += p.vy * delta;
-      p.pulseTime += 1;
+      p.pulseTime += delta * 60;
     }
     
     // Remove power-ups that have fallen off screen
@@ -2534,63 +2073,63 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       case 'shield':
         p.powerUps.add('shield');
         p.shieldHits = 0; // Reset shield to full strength
-        game.notifications.push(createNotification('🛡️ SHIELD: Absorbs 3 hits', '#4169E1'));
+        showNotification('🛡️ SHIELD: Absorbs 3 hits', '#4169E1');
         break;
       case 'speed':
         p.powerUps.add('speed');
-        game.notifications.push(createNotification('💨 SPEED: 50% faster movement', '#32CD32'));
+        showNotification('💨 SPEED: 50% faster movement', '#32CD32');
         break;
       case 'rapidfire':
         p.powerUps.add('rapidfire');
-        game.notifications.push(createNotification('⚡ RAPID FIRE: Shoots 2x faster', '#FFFF00'));
+        showNotification('⚡ RAPID FIRE: Shoots 2x faster', '#FFFF00');
         break;
       case 'tripleshot':
         // Replace multishot if active
         p.powerUps.delete('multishot');
         p.powerUps.add('tripleshot');
-        game.notifications.push(createNotification('🔺 TRIPLE SHOT: 3 bullets spread', '#00FFFF'));
+        showNotification('🔺 TRIPLE SHOT: 3 bullets spread', '#00FFFF');
         break;
       case 'multishot':
         // Replace tripleshot if active
         p.powerUps.delete('tripleshot');
         p.powerUps.add('multishot');
-        game.notifications.push(createNotification('✨ STAR BURST: 5-way shooting', '#FFD700'));
+        showNotification('✨ STAR BURST: 5-way shooting', '#FFD700');
         break;
       case 'powerlaser':
         // Replace other weapon types
         p.powerUps.delete('piercing');
         p.powerUps.delete('explosive');
         p.powerUps.add('powerlaser');
-        game.notifications.push(createNotification('🔥 POWER LASER: Double damage beam', '#FF0000'));
+        showNotification('🔥 POWER LASER: Double damage beam', '#FF0000');
         break;
       case 'piercing':
         // Replace other weapon types
         p.powerUps.delete('powerlaser');
         p.powerUps.delete('explosive');
         p.powerUps.add('piercing');
-        game.notifications.push(createNotification('🏹 PIERCING: Pass through enemies', '#FF69B4'));
+        showNotification('🏹 PIERCING: Pass through enemies', '#FF69B4');
         break;
       case 'explosive':
         // Replace other weapon types
         p.powerUps.delete('powerlaser');
         p.powerUps.delete('piercing');
         p.powerUps.add('explosive');
-        game.notifications.push(createNotification('💥 EXPLOSIVE: Area damage blast', '#FF4500'));
+        showNotification('💥 EXPLOSIVE: Area damage blast', '#FF4500');
         break;
       case 'ally':
         // Activate ally wingman
         game.ally = createAlly();
-        game.notifications.push(createNotification('👥 WINGMAN: 5-second ally fighter', '#9370DB'));
+        showNotification('👥 WINGMAN: 5-second ally fighter', '#9370DB');
         break;
       case 'extralife':
         // Add extra life
         game.lives += 1;
-        game.notifications.push(createNotification('❤️ EXTRA LIFE: +1 Life gained!', '#FF1493'));
-        playExtraLifeSound();
+        showNotification('❤️ EXTRA LIFE: +1 Life gained!', '#FF1493');
+        audio.playExtraLifeSound();
         return; // Don't play normal power-up sound
     }
     
-    playPowerUpSound();
+    audio.playPowerUpSound();
   }
 
   /** Collisions */
@@ -2647,7 +2186,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
             }
           }
           
-          playEnemyDestroySound();
+          audio.playEnemyDestroySound();
           
           // Check for row clear after destroying enemy
           checkRowClear(e);
@@ -2693,7 +2232,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
           
           // Boss hit effects
           if (game.boss.health > 0) {
-            playEnemyDestroySound();
+            audio.playEnemyDestroySound();
             // Boss flash effect could be added here
           }
           
@@ -2724,24 +2263,23 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
           game.explosions.push(createExplosion(sparkX, sparkY, '#4169E1', 10));
         } else {
           // Player takes damage
-        if (game.lives > 0) game.lives -= 1;
-        p.flashFrames = GAME_RULES.framesForFlash;
+          if (game.lives > 0) game.lives -= 1;
+          p.flashFrames = GAME_RULES.framesForFlash;
           
           // Clear all power-ups when player dies
-        if (game.lives <= 0) {
+          if (game.lives <= 0) {
             p.powerUps.clear();
             p.shieldHits = 0;
             game.ally = null; // Remove ally when player dies
-            game.laserBeam = null; // Remove laser beam when player dies
-          game.gameOver = true;
-            playGameOverSound();
+            game.gameOver = true;
+            audio.playGameOverSound();
           }
           
           // Create explosion and play sound when player is hit
           const explosionX = p.x + p.w / 2;
           const explosionY = p.y + p.h / 2;
           game.explosions.push(createExplosion(explosionX, explosionY, '#FF4444'));
-          playPlayerHitSound();
+          audio.playPlayerHitSound();
         }
       }
       
@@ -2790,7 +2328,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       
       // Skip animation for final row to improve performance during wave transition
       if (!isFinalRow) {
-        playRowClearSound();
+        audio.playRowClearSound();
         
         // Create special visual effect - sparkle line across the row
         for (let i = 0; i < 10; i++) {
@@ -2816,12 +2354,12 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       if (game.boss.health <= 0 && !game.bossDefeated) {
         // Boss defeated! Start epic death sequence
         game.score += 5000; // Huge boss bonus
-        playBossDefeatedSound();
+        audio.playBossDefeatedSound();
         startBossDeathSequence();
         // Return to Cosmic Drift music after boss defeat
         if (!game.musicDisabled) {
           setTimeout(() => {
-            playBackgroundTrack2();
+            if (game.bossDefeated) audio.playBackgroundTrack2();
           }, 2000); // Wait 2 seconds into death animation before music change
         }
       }
@@ -2829,7 +2367,7 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       // Check if boss reached player
       if (game.boss && game.boss.y + game.boss.h >= game.player.y) {
         game.gameOver = true;
-        playGameOverSound();
+        audio.playGameOverSound();
       }
       
       return; // Exit early for boss waves
@@ -2847,29 +2385,29 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
         // Spawn dragon boss instead of regular formation
         game.boss = createDragonBoss();
         game.formation = null; // No regular enemies during boss fight
-        game.notifications.push(createNotification('🐉 BOSS BATTLE: Cyber Dragon Awakened!', '#FF0000'));
+        showNotification('🐉 BOSS BATTLE: Cyber Dragon Awakened!', '#FF0000');
         // Switch to Red Alert music for boss battle
         if (!game.musicDisabled) {
-          playBackgroundTrack5();
+          audio.playBackgroundTrack5();
         }
       } else {
         // Regular wave
-      game.formation = createFormation(game.wave);
+        game.formation = createFormation(game.wave);
       }
       
       game.playerBullets = [];
       game.enemyBullets = [];
-      game.lastEnemyFireMs = 0;
+      game.lastEnemyFireMs = game.elapsedMs;
       
       // Give bonus life every 5 waves (but not on boss wave)
       if (game.wave > 1 && (game.wave - 1) % 5 === 0 && game.wave !== GAME_RULES.bossWave) {
         game.lives += 1;
-        game.notifications.push(createNotification('🏆 MILESTONE: +1 Life for wave ' + (game.wave - 1) + '!', '#FFD700'));
-        playExtraLifeSound();
+        showNotification('🏆 MILESTONE: +1 Life for wave ' + (game.wave - 1) + '!', '#FFD700');
+        audio.playExtraLifeSound();
       }
       
       if (game.wave !== GAME_RULES.bossWave) {
-        playWaveCompleteSound();
+        audio.playWaveCompleteSound();
       }
     }
 
@@ -2877,31 +2415,32 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     for (const e of remaining) {
       if (e.y + e.h >= game.player.y) {
         game.gameOver = true;
-        playGameOverSound();
+        audio.playGameOverSound();
         break;
       }
     }
   }
 
-  /** Pause/Restart handling */
-  function handleMetaKeys() {
-    if (pressedKeys.has('p')) {
+  function playDefaultMusic() {
+    if (game.boss && !game.bossDefeated) audio.playBackgroundTrack5();
+    else audio.playBackgroundTrack2();
+  }
+
+  function handleCommand(key) {
+    if (key === 'p' && !game.gameOver && !game.bossDefeated) {
       game.paused = !game.paused;
-      pressedKeys.delete('p');
     }
-    if (pressedKeys.has('r')) {
-      restartGame();
-      pressedKeys.delete('r');
-    }
-    if (pressedKeys.has('s')) {
+    if (key === 'r') restartGame();
+    if (key === 's') {
       game.soundEnabled = !game.soundEnabled;
-      pressedKeys.delete('s');
-      // Play a quick beep to confirm toggle (only if sound is being enabled)
       if (game.soundEnabled) {
-        createSound(800, 0.1, 'sine', 0.1);
+        audio.createSound(800, 0.1, 'sine', 0.1);
+        if (game.gameplayStarted) playDefaultMusic();
+      } else {
+        audio.stopBackgroundMusic();
       }
     }
-    if (pressedKeys.has('l')) {
+    if (key === 'l') {
       // Secret laser cheat - give player the power laser weapon
       const p = game.player;
       p.powerUps.delete('piercing');
@@ -2909,86 +2448,73 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       p.powerUps.add('powerlaser');
       // Subtle confirmation beep (higher pitched than normal sounds)
       if (game.soundEnabled) {
-        createSound(1200, 0.08, 'sine', 0.04);
+        audio.createSound(1200, 0.08, 'sine', 0.04);
       }
-      pressedKeys.delete('l');
     }
     
     // Background Music Track Selection (Keys 1-5)
-    if (pressedKeys.has('1')) {
-      playBackgroundTrack1();
-      game.notifications.push(createNotification('🎵 SPACE INVADERS CLASSIC!', '#00FF00'));
-      pressedKeys.delete('1');
+    if (key === '1') {
+      game.musicDisabled = false;
+      audio.playBackgroundTrack1();
+      showNotification('🎵 SPACE INVADERS CLASSIC!', '#00FF00');
     }
-    if (pressedKeys.has('2')) {
-      playBackgroundTrack2();
-      game.notifications.push(createNotification('🎵 COSMIC DRIFT!', '#9966FF'));
-      pressedKeys.delete('2');
+    if (key === '2') {
+      game.musicDisabled = false;
+      audio.playBackgroundTrack2();
+      showNotification('🎵 COSMIC DRIFT!', '#9966FF');
     }
-    if (pressedKeys.has('3')) {
-      playBackgroundTrack3();
-      game.notifications.push(createNotification('🎵 BATTLE STATIONS!', '#FFD700'));
-      pressedKeys.delete('3');
+    if (key === '3') {
+      game.musicDisabled = false;
+      audio.playBackgroundTrack3();
+      showNotification('🎵 BATTLE STATIONS!', '#FFD700');
     }
-    if (pressedKeys.has('4')) {
-      playBackgroundTrack4();
-      game.notifications.push(createNotification('🎵 NEBULA EXPLORER!', '#00FFFF'));
-      pressedKeys.delete('4');
+    if (key === '4') {
+      game.musicDisabled = false;
+      audio.playBackgroundTrack4();
+      showNotification('🎵 NEBULA EXPLORER!', '#00FFFF');
     }
-    if (pressedKeys.has('5')) {
-      playBackgroundTrack5();
-      game.notifications.push(createNotification('🎵 RED ALERT!', '#FF4500'));
-      pressedKeys.delete('5');
+    if (key === '5') {
+      game.musicDisabled = false;
+      audio.playBackgroundTrack5();
+      showNotification('🎵 RED ALERT!', '#FF4500');
     }
-    if (pressedKeys.has('6')) {
-      // Toggle background music on/off (keeps sound effects)
-      if (currentBackgroundMusic.trackNumber > 0) {
-        stopBackgroundMusic();
-        game.musicDisabled = true;
-        game.notifications.push(createNotification('🎵🔇 BACKGROUND MUSIC OFF', '#808080'));
-      } else {
-        game.musicDisabled = false;
-        game.notifications.push(createNotification('🎵🔊 BACKGROUND MUSIC ON', '#00FF00'));
-      }
-      pressedKeys.delete('6');
+    if (key === '6') {
+      game.musicDisabled = !game.musicDisabled;
+      if (game.musicDisabled) audio.stopBackgroundMusic();
+      else playDefaultMusic();
+      showNotification(game.musicDisabled ? 'MUSIC OFF' : 'MUSIC ON', '#808080');
     }
-    if (pressedKeys.has('0')) {
-      stopBackgroundMusic();
-      game.notifications.push(createNotification('🔇 MUSIC STOPPED', '#808080'));
-      pressedKeys.delete('0');
+    if (key === '0') {
+      game.musicDisabled = true;
+      audio.stopBackgroundMusic();
+      showNotification('🔇 MUSIC STOPPED', '#808080');
     }
-    
-    if (pressedKeys.has('\\')) {
+
+    if (key === '\\') {
       // Secret boss testing shortcut - jump to wave 20 (dragon boss)
-      if (game.wave !== GAME_RULES.bossWave) {
+      if (game.wave !== GAME_RULES.bossWave && !game.gameOver) {
+        game.gameplayStarted = true;
         game.wave = GAME_RULES.bossWave;
-                game.boss = createDragonBoss();
+        game.boss = createDragonBoss();
         game.formation = null; // Clear regular enemies
         game.playerBullets = [];
         game.enemyBullets = [];
         game.powerUps = [];
         game.explosions = [];
-        game.notifications.push(createNotification('🐉 BOSS TESTING MODE ACTIVATED!', '#FF0000'));
+        showNotification('🐉 BOSS TESTING MODE ACTIVATED!', '#FF0000');
         // Switch to Red Alert music for boss testing
         if (!game.musicDisabled) {
-          playBackgroundTrack5();
+          audio.playBackgroundTrack5();
         }
         if (game.soundEnabled) {
-          createSound(666, 0.2, 'sawtooth', 0.08); // Ominous testing sound
+          audio.createSound(666, 0.2, 'sawtooth', 0.08); // Ominous testing sound
         }
       }
-      pressedKeys.delete('\\');
     }
   }
 
   function restartGame() {
-    // Update high score if current score is higher (before resetting score)
-    if (game.score > game.highScore) {
-      game.highScore = game.score;
-      localStorage.setItem('cyberDefendersHighScore', game.highScore.toString());
-    }
-    
-    // Use the comprehensive initialization function
+    saveHighScore();
     initializeGameFromScratch();
   }
 
@@ -2999,7 +2525,10 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     const delta = Math.min(50, deltaMs) / 1000;
     lastTs = now;
 
-    handleMetaKeys();
+    if (!game.gameplayStarted && !game.paused && pressedKeys.size) {
+      game.gameplayStarted = true;
+      if (!game.musicDisabled) audio.startMusic();
+    }
     drawBackground(deltaMs);
 
     // Always update fade transition
@@ -3009,41 +2538,38 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
     
     // Always update boss death animation (even during victory screen)
     if (game.bossDefeated) {
-      updateBossDeathAnimation(now);
+      updateBossDeathAnimation(now, delta);
     }
     
-    if (!game.paused && !game.gameOver && !game.victoryScreen && !game.fadeOut) {
-      // Normal game updates (skip during boss death animation)
-      if (!game.bossDefeated) {
-        // Normal game updates
+    if (game.gameplayStarted && !game.paused && !game.gameOver && !game.bossDefeated) {
+      game.elapsedMs += delta * 1000;
       updatePlayer(delta);
-      updateFormation(delta, now);
+      updateFormation(delta, game.elapsedMs);
       updateBullets(delta);
-        updatePowerUps(delta);
-        if (game.ally && game.ally.active) {
-          updateAlly(game.ally, delta);
-        }
-        if (game.laserBeam) {
-          game.laserBeam = updateLaserBeam(game.laserBeam, delta);
-          handleLaserCollisions(game.laserBeam);
-        }
-        if (game.boss) {
-          updateDragonBoss(game.boss, delta, now);
-        }
+      updatePowerUps(delta);
+      if (game.ally?.active) updateAlly(game.ally, delta);
+      if (game.laserBeam) {
+        game.laserBeam = updateLaserBeam(game.laserBeam, delta);
+      }
+      if (game.boss) updateDragonBoss(game.boss, delta, game.elapsedMs);
       handleCollisions();
-      checkWaveProgression();
+      if (!game.gameOver) checkWaveProgression();
+      if (game.gameOver || game.bossDefeated) {
+        game.laserBeam = null;
+        game.notifications.length = 0;
+        saveHighScore();
       }
     }
-    
+
     // Always update explosions and notifications, even when paused
     updateExplosions(game.explosions, delta);
     updateNotifications(game.notifications, delta);
 
     // Draw everything (unless we're fading out)
     if (!game.victoryScreen && !game.fadeOut) {
-    drawHUD();
-      if (game.formation && game.formation.enemies) {
-    for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
+      drawHUD();
+      if (game.formation) {
+        for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
       }
       if (game.boss && !game.bossDefeated) {
         drawDragonBoss(game.boss);
@@ -3052,26 +2578,17 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
       if (game.bossDefeated) {
         drawBossDeathAnimation(now);
       }
-    for (const b of game.playerBullets) drawBullet(b);
-    for (const b of game.enemyBullets) drawBullet(b);
+      for (const b of game.playerBullets) drawBullet(b);
+      for (const b of game.enemyBullets) drawBullet(b);
       if (game.laserBeam) {
         drawLaserBeam(game.laserBeam);
       }
       for (const p of game.powerUps) drawPowerUp(p);
-    drawPlayer();
+      drawPlayer();
       if (game.ally && game.ally.active) {
         drawAlly(game.ally);
       }
       drawPowerUpIndicators();
-    }
-    
-    // Draw fresh game elements if fade completed
-    if (game.fadeComplete) {
-      drawHUD();
-      if (game.formation && game.formation.enemies) {
-        for (const e of game.formation.enemies) if (e.alive) drawEnemy(e);
-      }
-      drawPlayer();
     }
     
     drawExplosions(game.explosions);
@@ -3083,22 +2600,13 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
 
     // Draw banners and UI (unless fading)
     if (!game.fadeOut) {
-    if (game.paused) {
+      if (game.paused) {
         drawBanner('⏸️ GAME PAUSED ⏸️', 'PRESS P TO RESUME DEFENSE');
-    } else if (game.gameOver) {
+      } else if (game.gameOver) {
         drawBanner('💀 GAME OVER 💀', 'EARTH INVADED! PRESS R TO DEFEND AGAIN');
-      } else if (game.wave === 1 && game.score === 0 && !game.gameplayStarted && !game.bossDefeated && !game.victoryScreen && !game.fadeOut && !game.fadeComplete) {
-        drawBanner('🚨 CYBER THREAT DETECTED! 🚨', 'MOVE: ◀ ▶ or A D\nSHOOT: SPACE\nPAUSE: P | SOUND: S\nNEUTRALIZE ALL THREATS!');
+      } else if (!game.gameplayStarted) {
+        drawBanner('🚨 CYBER THREAT DETECTED! 🚨', 'MOVE: ◀ ▶ or A D\nSHOOT: SPACE\nPAUSE: P | SOUND: S\nMOVE OR SHOOT TO START');
       }
-    }
-    
-    // Draw fresh start banner after fade completes
-    if (game.fadeComplete && game.wave === 1 && game.score === 0 && !game.gameplayStarted) {
-      drawBanner('🚨 CYBER THREAT DETECTED! 🚨', 'MOVE: ◀ ▶ or A D\nSHOOT: SPACE\nPAUSE: P | SOUND: S\nNEUTRALIZE ALL THREATS!');
-    }
-
-    // Draw notifications (unless fading)
-    if (!game.fadeOut) {
       drawNotifications(game.notifications);
     }
 
@@ -3109,14 +2617,6 @@ const ARCADE_FONT = '"Press Start 2P", "Courier New", monospace';
 
     requestAnimationFrame(frame);
   }
-  
-  // Start default background music on page load
-  setTimeout(() => {
-    if (!game.musicDisabled && currentBackgroundMusic.trackNumber === 0) {
-      playBackgroundTrack2();
-      console.log('🎵 Started default background music: Cosmic Drift');
-    }
-  }, 1000); // Wait 1 second for audio context to be ready
   
   requestAnimationFrame(frame);
 })();

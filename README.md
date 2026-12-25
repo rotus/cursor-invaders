@@ -132,7 +132,10 @@ python3 -m http.server 8001
 ```
 cursor-invaders/
 ├── index.html          # Game container and UI
-├── game.js             # Main game engine (1,384 lines)
+├── game.js             # Game simulation and drawing
+├── audio.js            # Sound effects and music
+├── input.js            # Keyboard and focus handling
+├── game.test.cjs       # Run with node --test game.test.cjs
 ├── styles.css          # Visual styling and themes
 └── README.md           # This documentation
 ```
