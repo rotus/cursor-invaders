@@ -465,6 +465,10 @@ function createGameAudio(game) {
     },
     createSound,
     playShootSound,
+    playWildcardWarning() {
+      createSound(370, 0.19, 'triangle', 0.12);
+      createSound(554, 0.11, 'square', 0.035);
+    },
     playEnemyDestroySound,
     playPlayerHitSound,
     playWaveCompleteSound,

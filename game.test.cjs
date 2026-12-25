@@ -164,3 +164,78 @@ test('unmute restores tracks chosen before and during mute', () => {
   key('s');
   assert.equal(musicInterval(), fifth);
 });
+
+test('wildcard crosses twice at most, pauses, and resets with each wave', () => {
+  const { game, key, frame, blur } = start();
+  key('d');
+  frame();
+  blur();
+  const passes = game.wildcard;
+  for (let i = 0; i < 150 && !passes.ship; i++) frame(50);
+  const ship = passes.ship;
+  assert.ok(ship);
+  const entry = ship.x;
+  key('p');
+  frame(50);
+  assert.equal(ship.x, entry);
+  key('p');
+  for (let i = 0; i < 110; i++) {
+    game.enemyBullets = [];
+    frame(50);
+  }
+  assert.ok(Math.abs(ship.x - entry) > 800);
+  assert.equal(passes.ship, null);
+  assert.equal(passes.passesLeft, 1);
+  for (let i = 0; i < 600; i++) {
+    game.enemyBullets = [];
+    frame(50);
+  }
+  assert.equal(game.gameOver, false);
+  assert.equal(passes.passesLeft, 0);
+  assert.equal(passes.ship, null);
+  for (const enemy of game.formation.enemies) enemy.alive = false;
+  frame();
+  assert.equal(game.wave, 2);
+  assert.equal(game.wildcard.passesLeft, 2);
+  key('r');
+  assert.equal(game.wildcard.ship, null);
+});
+
+test('missiles steer gradually and commit near the player', () => {
+  const { game, frame, key, blur } = start();
+  game.wildcard.delay = 0;
+  key('d');
+  frame(50);
+  blur();
+  for (let i = 0; i < 29; i++) frame(50);
+  const missile = game.enemyBullets.find(b => b.type === 'missile');
+  assert.ok(missile);
+  const velocity = missile.vx;
+  game.player.x = 10;
+  frame(50);
+  assert.ok(missile.vx < velocity);
+  assert.ok(velocity - missile.vx <= 4.75);
+  for (let i = 0; i < 30; i++) frame(50);
+  assert.equal(missile.vx, -85);
+  missile.y = game.player.y - 80;
+  game.player.x = 720;
+  frame(50);
+  assert.equal(missile.vx, -85);
+});
+
+test('shooting down a wildcard awards points once and spends the pass', () => {
+  const { game, key, frame } = start();
+  game.wildcard.delay = 0;
+  key('l');
+  key('d');
+  frame();
+  game.wildcard.ship.x = game.player.x;
+  key(' ');
+  frame();
+  assert.equal(game.wildcard.ship, null);
+  assert.equal(game.wildcard.passesLeft, 1);
+  assert.ok(game.score >= 100);
+  const score = game.score;
+  frame();
+  assert.equal(game.score, score);
+});

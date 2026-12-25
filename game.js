@@ -267,6 +267,122 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     ctx.restore();
   }
 
+  function createWildcardSchedule() {
+    return {
+      passesLeft: 2,
+      delay: 3 + Math.random() * 4,
+      ship: null,
+    };
+  }
+
+  function updateWildcard(delta) {
+    const schedule = game.wildcard;
+    if (!schedule.ship) {
+      if (!schedule.passesLeft) return;
+      schedule.delay -= delta;
+      if (schedule.delay > 0) return;
+
+      const direction = Math.random() < 0.5 ? 1 : -1;
+      const width = 48;
+      schedule.ship = {
+        x: direction > 0 ? -width : WORLD.width,
+        y: game.boss ? 185 : 102,
+        w: width, h: 18,
+        vx: direction * 165,
+        warningIn: 0,
+        fireIn: 1.45,
+      };
+      schedule.passesLeft--;
+      schedule.delay = 5 + Math.random() * 6;
+    }
+
+    const ship = schedule.ship;
+    ship.x += ship.vx * delta;
+    if (ship.x + ship.w <= 0 || ship.x >= WORLD.width) {
+      schedule.ship = null;
+      return;
+    }
+
+    // Game-time pulses stop automatically on pause, destruction or wave change.
+    ship.warningIn -= delta;
+    if (ship.warningIn <= 0) {
+      audio.playWildcardWarning();
+      ship.warningIn += 0.75;
+    }
+
+    ship.fireIn -= delta;
+    if (ship.fireIn <= 0) {
+      game.enemyBullets.push({
+        type: 'missile',
+        x: ship.x + ship.w / 2 - 4, y: ship.y + ship.h,
+        w: 8, h: 16,
+        vx: ship.vx * 0.2, vy: 175,
+      });
+      ship.fireIn += 2.15;
+    }
+  }
+
+  function steerMissile(missile, delta) {
+    const player = game.player;
+    // Commit to the current heading for the final half-second of flight.
+    if (player.y - missile.y > 95) {
+      const offset = player.x + player.w / 2 - (missile.x + missile.w / 2);
+      const targetSpeed = Math.max(-85, Math.min(85, offset * 0.7));
+      const maxChange = 95 * delta;
+      missile.vx += Math.max(-maxChange, Math.min(maxChange, targetSpeed - missile.vx));
+    }
+    missile.x += missile.vx * delta;
+  }
+
+  function hitWildcard(bounds) {
+    const ship = game.wildcard.ship;
+    if (!ship || !rectsOverlap(bounds, ship)) return false;
+    game.wildcard.ship = null;
+    game.score += 100;
+    game.explosions.push(createExplosion(ship.x + ship.w / 2, ship.y + ship.h / 2, '#ffae36'));
+    audio.playEnemyDestroySound();
+    return true;
+  }
+
+  function drawWildcard(ship) {
+    ctx.save();
+    ctx.translate(Math.round(ship.x + ship.w / 2), ship.y);
+    ctx.scale(Math.sign(ship.vx), 1);
+    ctx.shadowColor = '#ff7326';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#ff7326';
+    ctx.fillRect(-31, 9, 12, 4);
+    ctx.fillStyle = '#ffce55';
+    ctx.fillRect(-24, 7, 42, 8);
+    ctx.fillRect(18, 9, 6, 4);
+    ctx.fillRect(-21, 3, 8, 5);
+    ctx.fillRect(-15, 15, 24, 3);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#28153e';
+    ctx.fillRect(-18, 9, 30, 4);
+    ctx.fillRect(-8, 2, 18, 7);
+    ctx.fillStyle = '#76ffff';
+    ctx.fillRect(-5, 0, 11, 6);
+    ctx.fillRect(6, 3, 4, 3);
+    ctx.fillStyle = ship.warningIn > 0.52 ? '#ffffff' : '#ff514b';
+    for (let x = -16; x <= 8; x += 8) ctx.fillRect(x, 10, 4, 2);
+    ctx.restore();
+  }
+
+  function drawMissile(missile) {
+    ctx.save();
+    ctx.translate(missile.x + missile.w / 2, missile.y + missile.h / 2);
+    ctx.rotate(-Math.atan2(missile.vx, missile.vy));
+    ctx.fillStyle = '#ffb52e';
+    ctx.fillRect(-2, -16, 4, 10);
+    ctx.fillStyle = '#ff4757';
+    ctx.fillRect(-5, -8, 10, 5);
+    ctx.fillRect(-2, 4, 4, 4);
+    ctx.fillStyle = '#fff5dc';
+    ctx.fillRect(-3, -6, 6, 10);
+    ctx.restore();
+  }
+
   /** Dragon Boss System 🐉 */
   function createDragonBoss() {
     audio.playBossAppearSound();
@@ -760,6 +876,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.score = 0;
     game.lives = GAME_RULES.initialLives;
     game.wave = 1;
+    game.wildcard = createWildcardSchedule();
     game.lastEnemyFireMs = 0;
     game.paused = false;
     game.gameOver = false;
@@ -1021,6 +1138,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     highScore: loadHighScore(),
     lives: GAME_RULES.initialLives,
     wave: 1,
+    wildcard: createWildcardSchedule(),
     lastEnemyFireMs: 0,
     paused: false,
     gameOver: false,
@@ -1155,6 +1273,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function drawBullet(b) {
+    if (b.type === 'missile') return drawMissile(b);
     if (b.explosive) {
       // Draw explosive bullet with special pulsing effect and spark trail
       ctx.save();
@@ -1909,6 +2028,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (b.vx) b.x += b.vx * delta; // Handle horizontal movement for spread shots
     }
     for (const b of game.enemyBullets) {
+      if (b.type === 'missile') steerMissile(b, delta);
       b.y += b.vy * delta;
       if (b.type === 'firebomb') b.life += delta * 60;
     }
@@ -1992,7 +2112,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   function handleLaserCollisions(laser, activeMs) {
-    // Check collision with boss first
+    hitWildcard({
+      x: laser.x - laser.width / 2, y: laser.endY,
+      w: laser.width, h: laser.y - laser.endY,
+    });
     if (game.boss) {
       const bossCenterX = game.boss.x + game.boss.w / 2;
       const beamLeft = laser.x - laser.width / 2;
@@ -2150,6 +2273,10 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const b = game.playerBullets[i];
       let bulletHit = false;
       
+      if (hitWildcard(b) && !b.piercing) {
+        game.playerBullets.splice(i, 1);
+        continue;
+      }
       if (!game.formation || !game.formation.enemies) continue;
       for (const e of game.formation.enemies) {
         if (!e.alive) continue;
@@ -2383,6 +2510,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     const remaining = game.formation.enemies.filter((e) => e.alive);
     if (remaining.length === 0) {
       game.wave += 1;
+      game.wildcard = createWildcardSchedule();
       
       // Check if next wave is a boss wave
       if (game.wave === GAME_RULES.bossWave) {
@@ -2499,6 +2627,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (game.wave !== GAME_RULES.bossWave && !game.gameOver) {
         game.gameplayStarted = true;
         game.wave = GAME_RULES.bossWave;
+        game.wildcard = createWildcardSchedule();
         game.boss = createDragonBoss();
         game.formation = null; // Clear regular enemies
         game.playerBullets = [];
@@ -2549,6 +2678,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       game.elapsedMs += delta * 1000;
       updatePlayer(delta);
       updateFormation(delta, game.elapsedMs);
+      updateWildcard(delta);
       updateBullets(delta);
       updatePowerUps(delta);
       if (game.ally?.active) updateAlly(game.ally, delta);
@@ -2560,6 +2690,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (!game.gameOver) checkWaveProgression();
       if (game.gameOver || game.bossDefeated) {
         game.laserBeam = null;
+        game.wildcard.ship = null;
         game.notifications.length = 0;
         saveHighScore();
       }
@@ -2582,6 +2713,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       if (game.bossDefeated) {
         drawBossDeathAnimation(now);
       }
+      if (game.wildcard.ship) drawWildcard(game.wildcard.ship);
       for (const b of game.playerBullets) drawBullet(b);
       for (const b of game.enemyBullets) drawBullet(b);
       if (game.laserBeam) {
