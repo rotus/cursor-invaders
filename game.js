@@ -1004,6 +1004,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       maxShieldHits: 3,
       laserShots: 0,
       laserChargeMs: 0,
+      mysteryShots: [],
       blast: null,
       overdriveMs: 0,
       twinCooldownMs: 0,
@@ -1925,37 +1926,106 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     game.powerUps = game.powerUps.filter(p => p.y < WORLD.height + 50);
   }
 
-  function triggerMysteryWeapon() {
+  const mysteryFlightSeconds = 0.5;
+
+  function mysteryTarget(x, y) {
+    if (game.boss) return game.boss;
+    let nearest = null;
+    let distance = Infinity;
+    for (const enemy of game.formation.enemies) {
+      if (!enemy.alive) continue;
+      const gap = Math.hypot(enemy.x + enemy.w / 2 - x, enemy.y + enemy.h / 2 - y);
+      if (gap < distance) {
+        nearest = enemy;
+        distance = gap;
+      }
+    }
+    return nearest;
+  }
+
+  function launchMysteryWeapon() {
     const supernova = Math.random() < 0.25;
     const p = game.player;
-    const targets = game.formation?.enemies.filter(enemy => enemy.alive) ?? [];
-    const distance = enemy => Math.hypot(enemy.x + enemy.w / 2 - p.x - p.w / 2, enemy.y + enemy.h / 2 - p.y);
-    const nearest = targets.reduce((best, enemy) =>
-      !best || distance(enemy) < distance(best) ? enemy : best, game.boss);
-    const x = nearest ? nearest.x + nearest.w / 2 : WORLD.width / 2;
-    const y = nearest ? nearest.y + nearest.h / 2 : WORLD.height / 2;
-    const radius = supernova ? Math.hypot(WORLD.width, WORLD.height) : 120;
-    p.blast = {
-      x, y, radius, age: 0,
-      label: supernova ? 'SUPERNOVA' : 'CLUSTER GRENADE',
-      color: supernova ? '#ed96ff' : '#ffbb55',
-    };
+    const x = p.x + p.w / 2;
+    const y = p.y - 6;
+    p.mysteryShots.push({
+      x, y, supernova, age: 0, target: mysteryTarget(x, y),
+      trail: [], color: supernova ? '#ed96ff' : '#ffbb55',
+    });
+    audio.playShootSound();
+  }
 
+  function updateMysteryShots(delta) {
+    const shots = game.player.mysteryShots;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const shot = shots[i];
+      if (!shot.target?.alive || game.boss) shot.target = mysteryTarget(shot.x, shot.y);
+      if (!shot.target) continue;
+      const remaining = mysteryFlightSeconds - shot.age;
+      const step = Math.min(1, delta / remaining);
+      shot.trail.push({ x: shot.x, y: shot.y });
+      if (shot.trail.length > 10) shot.trail.shift();
+      shot.age += delta;
+      shot.x += (shot.target.x + shot.target.w / 2 - shot.x) * step;
+      shot.y += (shot.target.y + shot.target.h / 2 - shot.y) * step;
+      if (shot.age >= mysteryFlightSeconds) {
+        detonateMysteryWeapon(shot);
+        shots.splice(i, 1);
+      }
+    }
+  }
+
+  function drawMysteryShot(shot) {
+    ctx.save();
+    ctx.fillStyle = shot.color;
+    for (let i = 0; i < shot.trail.length; i++) {
+      const point = shot.trail[i];
+      const size = 2 + i;
+      ctx.globalAlpha = size / 14;
+      ctx.fillRect(point.x - size / 2, point.y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+    ctx.translate(shot.x, shot.y);
+    ctx.rotate(shot.age * 10);
+    ctx.shadowColor = shot.color;
+    ctx.shadowBlur = 12;
+    if (shot.supernova) {
+      ctx.fillRect(-15, -2, 30, 4);
+      ctx.fillRect(-2, -15, 4, 30);
+    } else {
+      ctx.fillRect(-4, -12, 8, 6);
+    }
+    ctx.fillRect(-8, -6, 16, 12);
+    ctx.fillRect(-6, -8, 12, 16);
+    ctx.fillStyle = '#fffbe9';
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.restore();
+  }
+
+  function detonateMysteryWeapon({ x, y, supernova, color }) {
+    const radius = supernova ? Math.hypot(WORLD.width, WORLD.height) : 120;
+    const blast = {
+      x, y, radius, color, age: 0,
+      label: supernova ? 'SUPERNOVA' : 'CLUSTER GRENADE',
+    };
     if (supernova) game.enemyBullets.length = 0;
     if (game.boss) {
       const damage = Math.min(game.boss.health, supernova ? 100 : 30);
       game.boss.health -= damage;
-      p.blast.result = `DRAGON -${damage} HP`;
-    }
-    let destroyed = 0;
-    for (const enemy of targets) {
-      if (Math.hypot(enemy.x + enemy.w / 2 - x, enemy.y + enemy.h / 2 - y) <= radius) {
-        damageEnemy(enemy, enemy.health, true);
-        destroyed++;
+      blast.result = `DRAGON -${damage} HP`;
+    } else {
+      let destroyed = 0;
+      for (const enemy of game.formation.enemies) {
+        if (!enemy.alive) continue;
+        if (Math.hypot(enemy.x + enemy.w / 2 - x, enemy.y + enemy.h / 2 - y) <= radius) {
+          damageEnemy(enemy, enemy.health, true);
+          destroyed++;
+        }
       }
+      blast.result = `${destroyed} DESTROYED`;
     }
-    if (!game.boss) p.blast.result = `${destroyed} DESTROYED`;
-    game.explosions.push(createExplosion(x, y, p.blast.color));
+    game.player.blast = blast;
+    game.explosions.push(createExplosion(x, y, color));
     audio.playEnemyDestroySound();
   }
 
@@ -1988,7 +2058,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     
     switch (powerUp.type.key) {
       case 'mystery':
-        triggerMysteryWeapon();
+        launchMysteryWeapon();
         break;
       case 'emp':
         for (const shot of game.enemyBullets) {
@@ -2438,6 +2508,7 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         game.laserBeam = updateLaserBeam(game.laserBeam, delta);
       }
       if (game.boss) updateDragonBoss(game.boss, delta, game.elapsedMs);
+      updateMysteryShots(delta);
       handleCollisions();
       if (!game.gameOver) checkWaveProgression();
       if (game.gameOver || game.bossDefeated) {
@@ -2480,6 +2551,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
         drawLaserBeam(game.laserBeam);
       }
       for (const p of game.powerUps) drawPowerUp(p);
+      if (!game.gameOver && !game.bossDefeated) {
+        for (const shot of game.player.mysteryShots) drawMysteryShot(shot);
+      }
       drawPlayer();
       if (game.ally && game.ally.active) {
         drawAlly(game.ally);

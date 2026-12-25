@@ -697,6 +697,21 @@ test('a wildcard mystery badge reveals its blast only on collection and keeps La
     drop.y = game.player.y;
     setRandom(supernova ? 0.1 : 0.9);
     frame();
+    const [shot] = game.player.mysteryShots;
+    assert.equal(shot.x, game.player.x + game.player.w / 2);
+    assert.equal(shot.y, game.player.y - 6);
+    frame(50);
+    assert.ok(shot.y < game.player.y - 6);
+    key('p');
+    frame(50);
+    assert.equal(shot.age, 0.05);
+    key('p');
+    for (let i = 0; i < 8; i++) frame(50);
+    assert.ok(enemies.every(enemy => enemy.alive));
+    assert.equal(game.player.blast, null);
+    frame(50);
+    frame();
+    assert.equal(game.player.mysteryShots.length, 0);
     assert.ok(text.includes(supernova ? 'SUPERNOVA' : 'CLUSTER GRENADE'));
     assert.equal(lights.powerlaser.lastElementChild.textContent, '7');
     assert.equal(Object.values(lights).filter(light => light.lit).length, 1);
@@ -722,6 +737,7 @@ test('mystery drops deal capped dragon damage and award a lethal hit once', () =
     const collect = () => {
       game.powerUps.push({ ...game.player, type: { key: 'mystery' }, vy: 0, pulseTime: 0 });
       frame();
+      for (let i = 0; i < 11; i++) frame(50);
     };
     collect();
     assert.equal(game.boss.health, 500 - damage);
@@ -765,6 +781,7 @@ test('grenade auto-targets the nearest of two enemies and reports kills across w
     game.powerUps.push({ ...game.player, type: { key: 'mystery' }, vy: 0, pulseTime: 0 });
     key('d');
     frame();
+    for (let i = 0; i < 11; i++) frame(50);
     assert.equal(near.alive, false);
     assert.equal(far.alive, separation > 120);
     assert.equal(game.wave, separation > 120 ? 1 : 2);
