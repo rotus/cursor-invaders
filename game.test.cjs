@@ -239,3 +239,17 @@ test('shooting down a wildcard awards points once and spends the pass', () => {
   frame();
   assert.equal(game.score, score);
 });
+
+test('an explosive wildcard hit awards half points for nearby enemies', () => {
+  const { game, key, frame } = start();
+  game.wildcard.delay = 0;
+  key('d');
+  frame();
+  const ship = game.wildcard.ship;
+  ship.x = 48;
+  game.playerBullets.push({ x: 72, y: 110, w: 4, h: 4, vy: 0, explosive: true });
+  frame();
+  assert.equal(game.wildcard.ship, null);
+  assert.equal(game.formation.enemies[0].alive, false);
+  assert.ok(game.score > 100);
+});

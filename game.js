@@ -334,11 +334,11 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
     missile.x += missile.vx * delta;
   }
 
-  function hitWildcard(bounds) {
+  function hitWildcard(bounds, points = 100) {
     const ship = game.wildcard.ship;
     if (!ship || !rectsOverlap(bounds, ship)) return false;
     game.wildcard.ship = null;
-    game.score += 100;
+    game.score += points;
     game.explosions.push(createExplosion(ship.x + ship.w / 2, ship.y + ship.h / 2, '#ffae36'));
     audio.playEnemyDestroySound();
     return true;
@@ -2256,6 +2256,22 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
   }
 
   /** Collisions */
+  function applySplashDamage(x, y) {
+    const ship = game.wildcard.ship;
+    if (ship && Math.hypot(ship.x + ship.w / 2 - x, ship.y + ship.h / 2 - y) < 50) {
+      hitWildcard(ship, 50);
+    }
+    for (const enemy of game.formation?.enemies ?? []) {
+      if (!enemy.alive) continue;
+      const cx = enemy.x + enemy.w / 2;
+      const cy = enemy.y + enemy.h / 2;
+      if (Math.hypot(cx - x, cy - y) >= 50) continue;
+      enemy.alive = false;
+      game.score += enemy.type.score * 0.5;
+      game.explosions.push(createExplosion(cx, cy, enemy.type.color));
+    }
+  }
+
   function handleCollisions() {
     // Player vs power-ups
     const p = game.player;
@@ -2273,7 +2289,9 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
       const b = game.playerBullets[i];
       let bulletHit = false;
       
-      if (hitWildcard(b) && !b.piercing) {
+      const ship = game.wildcard.ship;
+      if (ship && hitWildcard(b) && !b.piercing) {
+        if (b.explosive) applySplashDamage(ship.x + ship.w / 2, ship.y + ship.h / 2);
         game.playerBullets.splice(i, 1);
         continue;
       }
@@ -2290,29 +2308,8 @@ const ARCADE_FONT = `"Press Start 2P", "Courier New", ${ICON_FONT}`;
           const explosionY = e.y + e.h / 2;
           game.explosions.push(createExplosion(explosionX, explosionY, e.type.color));
           
-          // Explosive bullets create larger explosions
-          if (b.explosive) {
-            // Damage nearby enemies
-            if (game.formation && game.formation.enemies) {
-              for (const nearbyEnemy of game.formation.enemies) {
-                if (!nearbyEnemy.alive) continue;
-              const distance = Math.sqrt(
-                Math.pow(nearbyEnemy.x + nearbyEnemy.w/2 - explosionX, 2) + 
-                Math.pow(nearbyEnemy.y + nearbyEnemy.h/2 - explosionY, 2)
-              );
-              if (distance < 50) { // Explosion radius
-                nearbyEnemy.alive = false;
-                game.score += nearbyEnemy.type.score * 0.5; // Half points for explosion kills
-                game.explosions.push(createExplosion(
-                  nearbyEnemy.x + nearbyEnemy.w/2, 
-                  nearbyEnemy.y + nearbyEnemy.h/2, 
-                  nearbyEnemy.type.color
-                ));
-              }
-            }
-            }
-          }
-          
+          if (b.explosive) applySplashDamage(explosionX, explosionY);
+
           audio.playEnemyDestroySound();
           
           // Check for row clear after destroying enemy
